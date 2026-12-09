@@ -1,0 +1,310 @@
+plugins {
+    id 'eclipse'
+    id 'idea'
+    id 'maven-publish'
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+}
+
+version = project.mod_version
+group = project.mod_group
+
+base {
+    archivesName = 'dysoncubeproject-addon'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: project.mapping_channel, version: project.mapping_version
+    copyIdeResources = true
+
+    runs {
+        configureEach {
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', file('build/createSrgToMcp/output.srg').absolutePath
+            property 'net.minecraftforge.gradle.GradleStart.srg.srg-mcp', file('build/createSrgToMcp/output.srg').absolutePath
+        }
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                dysoncubeproject_addon {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        server {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                dysoncubeproject_addon {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        data {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            property 'dcp.datagen.source', file('src/main/resources').absolutePath
+            args '--mod', 'dysoncubeproject_addon', '--all', '--output', file('src/generated/resources/'), '--existing', file('src/main/resources/')
+            mods {
+                dysoncubeproject_addon {
+                    source sourceSets.main
+                }
+            }
+        }
+    }
+}
+
+sourceSets.main.resources.setSrcDirs(['src/generated/resources', 'src/main/resources'])
+
+// Optional integrations and data generation are compiled against their verified
+// 1.20.1 Forge APIs. The LDLib2-only source has a native Forge implementation
+// in this port because upstream LDLib2 has no 1.20.1 release line.
+
+repositories {
+    flatDir { dirs 'libs' }
+    mavenCentral()
+    maven { url = 'https://maven.minecraftforge.net' }
+    maven {
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+    maven { url = 'https://maven.blamejared.com' }
+    maven { url = 'https://modmaven.dev' }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
+
+    // The supplied 1.20.1 Forge build is the authoritative API surface for this port.
+    implementation fg.deobf('local:dysoncubeproject:1.20.1+1.0.5.1')
+    implementation fg.deobf('curse.maven:titanium-287342:5468426')
+    // JEI 15.3 is the 1.20.1 Forge API/runtime line.
+    compileOnly fg.deobf('mezz.jei:jei-1.20.1-common-api:15.3.0.4')
+    compileOnly fg.deobf('mezz.jei:jei-1.20.1-forge-api:15.3.0.4')
+    runtimeOnly fg.deobf('mezz.jei:jei-1.20.1-forge:15.3.0.4')
+    compileOnly fg.deobf('appeng:appliedenergistics2-forge:15.4.11')
+    runtimeOnly fg.deobf('appeng:appliedenergistics2-forge:15.4.11')
+    testImplementation fg.deobf('appeng:appliedenergistics2-forge:15.4.11')
+    // Compile and run against the installed Forge artifacts, including the
+    // independent Flux addon's relocated exact-number API.
+    implementation fg.deobf('local:FluxNetworks-1.20.1:7.2.1.15')
+    // ForgeGradle remaps classes but not the external addon's coremod JSON.
+    // The development copy below remaps that payload with the same mappings.
+    compileOnly fg.deobf('local:FluxNetworks-Ultimate-Addon-1.20.1-Forge-1.20.1:1.0.21-forge')
+    testImplementation fg.deobf('local:FluxNetworks-Ultimate-Addon-1.20.1-Forge-1.20.1:1.0.21-forge')
+    runtimeOnly files('build/dev-dependencies/FluxNetworks-Ultimate-Addon-1.20.1-Forge-1.20.1-1.0.21-forge-dev.jar')
+    // GuideME is distributed in SRG names; deobfuscate it for the official
+    // 1.20.1 development runtime just like the supplied main-mod JAR.
+    implementation fg.deobf('local:guideme:20.1.7')
+    annotationProcessor 'org.spongepowered:mixin:0.8.5'
+    annotationProcessor 'com.google.code.gson:gson:2.10.1'
+    annotationProcessor 'com.google.guava:guava:31.1-jre'
+    annotationProcessor 'org.ow2.asm:asm-tree:9.7.1'
+    annotationProcessor 'org.ow2.asm:asm-commons:9.7.1'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.junit.platform:junit-platform-launcher'
+    testImplementation fg.deobf('mezz.jei:jei-1.20.1-forge-api:15.3.0.4')
+    testImplementation fg.deobf('mezz.jei:jei-1.20.1-common-api:15.3.0.4')
+}
+
+def fluxAddonDevJar = file('build/dev-dependencies/FluxNetworks-Ultimate-Addon-1.20.1-Forge-1.20.1-1.0.21-forge-dev.jar')
+
+tasks.register('prepareFluxAddonDevJar') {
+    dependsOn 'createSrgToMcp'
+    inputs.files(configurations.compileClasspath)
+    inputs.file('build/createSrgToMcp/output.srg')
+    outputs.file(fluxAddonDevJar)
+    doLast {
+        File mapped = configurations.compileClasspath.files.find {
+            it.name.startsWith('FluxNetworks-Ultimate-Addon-1.20.1-Forge-1.20.1-') && it.name.endsWith('.jar')
+        }
+        if (mapped == null) {
+            throw new GradleException('Could not resolve the mapped Flux Networks Ultimate Addon JAR')
+        }
+        def memberNames = [:]
+        file('build/createSrgToMcp/output.srg').eachLine('UTF-8') { line ->
+            def parts = line.split(' ')
+            if (parts[0] == 'FD:' || parts[0] == 'MD:') {
+                String source = parts[1].tokenize('/').last()
+                String target = parts[parts[0] == 'FD:' ? 2 : 3].tokenize('/').last()
+                if (source ==~ /[fm]_\d+_/) memberNames[source] = target
+            }
+        }
+        fluxAddonDevJar.parentFile.mkdirs()
+        if (fluxAddonDevJar.exists()) fluxAddonDevJar.delete()
+        new java.util.zip.ZipFile(mapped).withCloseable { input ->
+            new java.util.zip.ZipOutputStream(new FileOutputStream(fluxAddonDevJar)).withCloseable { output ->
+                input.entries().each { entry ->
+                    if (entry.directory) return
+                    output.putNextEntry(new java.util.zip.ZipEntry(entry.name))
+                    input.getInputStream(entry).withCloseable { stream ->
+                        if (entry.name == 'coremods/fluxnetworks_ultimate_addon_patches.json') {
+                            String payload = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                            payload = payload.replaceAll(/[fm]_\d+_/) { name ->
+                                if (!memberNames.containsKey(name)) {
+                                    throw new GradleException("Missing development mapping for Flux coremod member ${name}")
+                                }
+                                memberNames[name]
+                            }
+                            output.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                        } else {
+                            stream.transferTo(output)
+                        }
+                    }
+                    output.closeEntry()
+                }
+            }
+        }
+    }
+}
+
+tasks.matching { it.name == 'runData' || it.name == 'runClient' || it.name == 'runServer' }.configureEach {
+    dependsOn tasks.named('prepareFluxAddonDevJar')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+        options.compilerArgs += ['-Xlint:all,-processing', '-Xmaxerrs', '300']
+}
+
+tasks.register('createMixinMappings') {
+    dependsOn 'createMcpToSrg'
+    inputs.file('build/createMcpToSrg/output.tsrg')
+    outputs.file('build/generated/mixin/mcp-to-srg.srg')
+    doLast {
+        file('build/generated/mixin').mkdirs()
+        net.minecraftforge.srgutils.IMappingFile.load(file('build/createMcpToSrg/output.tsrg'))
+                .write(file('build/generated/mixin/mcp-to-srg.srg').toPath(),
+                        net.minecraftforge.srgutils.IMappingFile.Format.SRG, false)
+    }
+}
+
+tasks.named('compileJava', JavaCompile).configure {
+    dependsOn 'createMixinMappings'
+    // Mixin's annotation processor writes the refmap as a side effect. Declare
+    // it as a task output so clean builds restore it on a Gradle cache hit.
+    outputs.file(layout.buildDirectory.file('generated/mixin/dysoncubeproject_addon.refmap.json'))
+    options.compilerArgs += [
+            '-AreobfSrgFile=' + file('build/generated/mixin/mcp-to-srg.srg').absolutePath,
+            '-AoutRefMapFile=' + file('build/generated/mixin/dysoncubeproject_addon.refmap.json').absolutePath,
+            '-AdefaultObfuscationEnv=searge'
+    ]
+    doFirst { file('build/generated/mixin').mkdirs() }
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
+}
+
+// Gradle 8.12 writes the test-worker @argfile as UTF-8, while the Windows Java
+// launcher on this host reads it with the native GBK code page.  This checkout
+// intentionally lives below a Chinese directory, so route the test classpath
+// through one ASCII directory junction before launching the worker.
+def asciiTestRoot = new File(System.getProperty('java.io.tmpdir'), 'dysoncubeproject-addon-test')
+def isAsciiPath = { File file -> file.absolutePath.chars().allMatch { int c -> c < 128 } }
+def ensureAsciiProjectJunction = {
+    if (asciiTestRoot.exists()) return
+    asciiTestRoot.parentFile.mkdirs()
+    def process = new ProcessBuilder('cmd', '/c', 'mklink', '/J', asciiTestRoot.absolutePath,
+            project.projectDir.absolutePath).redirectErrorStream(true).start()
+    process.inputStream.text
+    if (process.waitFor() != 0 || !asciiTestRoot.exists()) {
+        throw new GradleException("Could not create ASCII test junction at ${asciiTestRoot}")
+    }
+}
+
+def asciiTestPath = { File file ->
+    File absolute = file.absoluteFile
+    if (isAsciiPath(absolute)) return absolute
+    def projectPath = project.projectDir.absoluteFile.toPath()
+    if (absolute.toPath().startsWith(projectPath)) {
+        return new File(asciiTestRoot, projectPath.relativize(absolute.toPath()).toString())
+    }
+    return absolute
+}
+
+tasks.named('test', Test).configure {
+    if (System.getProperty('os.name').toLowerCase().contains('windows')) {
+        doFirst {
+            def realFiles = (sourceSets.test.output + sourceSets.main.output +
+                    sourceSets.test.runtimeClasspath + sourceSets.main.runtimeClasspath).files
+            if (realFiles.any { !isAsciiPath(it.absoluteFile) }) {
+                ensureAsciiProjectJunction()
+                testClassesDirs = sourceSets.test.output.classesDirs
+                classpath = files(realFiles.collect { asciiTestPath(it) })
+            }
+        }
+    }
+}
+
+jar {
+    archiveClassifier = "${minecraft_version}-forge"
+    finalizedBy 'reobfJar'
+    manifest {
+        attributes([
+                'MixinConfigs'             : 'dysoncubeproject_addon.mixins.json',
+                'Specification-Title'      : 'dysoncubeproject_addon',
+                'Specification-Vendor'     : 'gugugaga233',
+                'Specification-Version'    : '1',
+                'Implementation-Title'     : project.name,
+                'Implementation-Version'   : project.jar.archiveVersion,
+                'Implementation-Vendor'    : 'gugugaga233',
+                'Implementation-Timestamp' : new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
+        ])
+    }
+}
+
+def replaceProperties = [
+        minecraft_version: minecraft_version,
+        minecraft_version_range: minecraft_version_range,
+        forge_version: forge_version,
+        forge_version_range: forge_version_range,
+        loader_version_range: loader_version_range,
+        mod_id: mod_id,
+        mod_name: mod_name,
+        mod_license: mod_license,
+        mod_version: mod_version,
+        mod_authors: mod_authors,
+        mod_description: mod_description
+]
+
+tasks.named('processResources', ProcessResources).configure {
+    def generatedResources = file('src/generated/resources').toPath()
+    filesMatching('assets/dysoncubeproject/lang/*.json') { details ->
+        if (details.file.toPath().startsWith(generatedResources)) {
+            details.exclude()
+        }
+    }
+    dependsOn tasks.named('compileJava')
+    from('build/generated/mixin') {
+        include '*.refmap.json'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            artifact jar
+        }
+    }
+    repositories {
+        maven {
+            url = layout.buildDirectory.dir('repo')
+        }
+    }
+}

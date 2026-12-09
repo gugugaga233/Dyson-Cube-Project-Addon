@@ -60,6 +60,14 @@ public enum PlanetType {
         return abundanceBasisPoints;
     }
 
+    public int minimumMilliEarthMass() {
+        return minMilliEarthMass;
+    }
+
+    public int maximumMilliEarthMass() {
+        return maxMilliEarthMass;
+    }
+
     public BigDecimal rollMassKg(Random random) {
         int span = maxMilliEarthMass - minMilliEarthMass + 1;
         int milliEarthMass = minMilliEarthMass + random.nextInt(span);

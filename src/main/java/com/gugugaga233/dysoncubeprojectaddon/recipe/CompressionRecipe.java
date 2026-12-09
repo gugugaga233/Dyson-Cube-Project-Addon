@@ -22,14 +22,14 @@ public final class CompressionRecipe extends CustomRecipe {
     private final boolean baseOnly;
 
     public CompressionRecipe(CraftingBookCategory category, Item item) {
-        this(category, item, null, false);
+        this(category, item, Optional.empty(), false);
     }
 
     public CompressionRecipe(CraftingBookCategory category, Item item, Optional<Item> baseItem,
                              boolean baseOnly) {
         super(category);
         this.item = item;
-        this.baseItem = baseItem.orElse(null);
+        this.baseItem = baseItem == null ? null : baseItem.orElse(null);
         this.baseOnly = baseOnly;
     }
 
@@ -110,6 +110,11 @@ public final class CompressionRecipe extends CustomRecipe {
 
     @Override
     public NonNullList<Ingredient> getIngredients() {
+        // Defensive: a malformed datapack recipe could set base_only without base_item, in which
+        // case a raw `new ItemStack(baseItem)` would throw for any third-party caller.
+        if (baseOnly && baseItem == null) {
+            return NonNullList.withSize(INPUT_COUNT, Ingredient.EMPTY);
+        }
         ItemStack example = baseOnly
                 ? new ItemStack(baseItem)
                 : CompressedItem.withLevel(item, BigInteger.ONE);

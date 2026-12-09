@@ -4,6 +4,7 @@ import com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.CosmicMiningH
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -35,6 +36,15 @@ public class CosmicMiningHubBlock extends Block implements EntityBlock {
         return new CosmicMiningHubBlockEntity(pos, state);
     }
 
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide && placer != null
+                && level.getBlockEntity(pos) instanceof CosmicMiningHubBlockEntity hub) {
+            hub.setOwner(placer.getUUID());
+        }
+    }
+
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state,
@@ -57,6 +67,7 @@ public class CosmicMiningHubBlock extends Block implements EntityBlock {
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
         if (!state.is(newState.getBlock())
                 && level.getBlockEntity(pos) instanceof CosmicMiningHubBlockEntity hub) {
+            hub.releaseOwnership();
             for (int slot = 0; slot < hub.getItemHandler().getSlots(); slot++) {
                 ItemStack stack = hub.getItemHandler().getStackInSlot(slot);
                 if (!stack.isEmpty()) popResource(level, pos, stack.copy());

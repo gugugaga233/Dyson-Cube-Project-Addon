@@ -2,13 +2,18 @@ package com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity;
 
 import com.gugugaga233.dysoncubeprojectaddon.DysonCubeProject;
 import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundOpenDysonHubPacket;
+import com.gugugaga233.dysoncubeprojectaddon.network.DysonSphereSyncMessage;
+import com.gugugaga233.dysoncubeprojectaddon.integration.ftbteams.FTBTeamsHubAccess;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.OverhaulContent;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.BigNumberNbt;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.UniverseHierarchy;
 import com.gugugaga233.dysoncubeprojectaddon.util.NumberUtils;
 import sonar.fluxnetworks.api.energy.BigNumber;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.StarData;
 import com.gugugaga233.dysoncubeprojectaddon.world.DysonSphereProgressSavedData;
 import com.gugugaga233.dysoncubeprojectaddon.world.DysonSphereStructure;
+import com.gugugaga233.dysoncubeprojectaddon.world.HubOwnershipSavedData;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -16,6 +21,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 import sonar.fluxnetworks.api.energy.IBigNumberEnergyStorage;
@@ -28,7 +34,9 @@ import sonar.fluxnetworks.api.energy.AbsoluteInteger;
  * 每 tick 同步最新星体数据。右键后由客户端网络处理器打开中枢界面。
  */
 public class DysonHubBlockEntity extends BlockEntity {
+    private static final String HUB_TYPE = "dyson_hub";
 
+    private UUID ownerUuid;
     private String dysonSphereId = "";
     private StarData currentStar = StarData.SUN;
     private double totalPower = 0;
@@ -58,51 +66,55 @@ public class DysonHubBlockEntity extends BlockEntity {
     private final IEnergyStorage forgeEnergyStorage = new HubForgeEnergyStorage();
 
     public DysonHubBlockEntity(BlockPos pos, BlockState state) {
-        super(OverhaulContent.getDysonHubBEType(), pos, state);
+        this(OverhaulContent.getDysonHubBEType(), pos, state);
+    }
+
+    DysonHubBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+        super(type, pos, state);
     }
 
     public void tick() {
         if (level == null || level.isClientSide) return;
+        if (!isActiveHub()) return;
         if (level.getGameTime() % 20L != 0L) return;
         DysonSphereProgressSavedData data = DysonSphereProgressSavedData.get(level);
         if (data != null) {
-            this.totalWrapped = data.getTotalWrapped();
-            this.totalWrappedValue = data.getTotalWrappedExact();
-            this.totalWrappedExact = this.totalWrappedValue.toCalculationString();
-            this.currentStar = data.getCurrentStarData();
-            this.universeAwakened = data.isUniverseAwakened();
-            BigNumber totalGeneratedEnergy = new BigNumber(0);
-            BigNumber totalStoredEnergy = new BigNumber(0);
-            double maxDoublePower = 0;
-            for (DysonSphereStructure s : data.getSpheres().values()) {
-                totalGeneratedEnergy.addEnergy(s.getRawEnergy());
-                totalStoredEnergy.addEnergy(s.getStoredEnergy());
-                maxDoublePower = Math.max(maxDoublePower, s.getCachedTotalPowerFE());
-            }
-            generatedEnergy = totalGeneratedEnergy;
-            storedEnergy = totalStoredEnergy;
-            rawEnergy = totalStoredEnergy.deepCopy();
-            this.totalPower = maxDoublePower;
-            // 取所有球中最大共鸣值
-            this.darkMatterResonance = data.getMaximumDarkMatterResonanceExact();
-            this.hierarchyEffectLayers = data.getCosmicHeart().getHierarchyEffectLayersExact();
-            // 同步寰宇之心状态
-            this.cosmicHeartActive = data.getCosmicHeart().isActive();
-            this.cosmicHeartProgress = data.getCosmicHeart().getProgress().doubleValue();
-            this.cosmicHeartComplete = data.isCosmicHeartComplete();
-            this.cosmicHeartBatchDisplay = data.getCosmicHeart().getBatchCountDisplay();
-            this.queuedCosmicHeartDisplay = NumberUtils.getScientificInteger(
-                    data.getQueuedCosmicHeartsExact());
-            this.cosmicHeartBeamDisplay = data.getCosmicHeart().getBeamProgressDisplay();
-            this.cosmicHeartSailDisplay = data.getCosmicHeart().getSolarPanelProgressDisplay();
-            // 同步交互模式和反物质进度（取第一个球）
-            this.hierarchyLevel = UniverseHierarchy.getUnlockedLevel(totalWrappedValue).name();
-            DysonSphereStructure firstSphere = data.getSpheres().values().stream().findFirst().orElse(null);
-            if (firstSphere != null) {
-                this.interactionMode = firstSphere.getInteractionMode().name();
-                if (firstSphere.isAntimatterStar() && firstSphere.getAntimatterData() != null) {
-                    this.antimatterProgress = firstSphere.getAntimatterData().getCurrentProgress();
-                }
+            refreshSnapshot(data);
+        }
+    }
+
+    private void refreshSnapshot(DysonSphereProgressSavedData data) {
+        this.totalWrapped = data.getTotalWrapped();
+        this.totalWrappedValue = data.getTotalWrappedExact();
+        this.totalWrappedExact = this.totalWrappedValue.toCalculationString();
+        this.currentStar = data.getCurrentStarData();
+        this.universeAwakened = data.isUniverseAwakened();
+        String sourceId = resolveEnergySourceId(data);
+        DysonSphereStructure selectedSphere = data.getSpheres().get(sourceId);
+        BigNumber totalGeneratedEnergy = selectedSphere == null
+                ? new BigNumber(0) : selectedSphere.getRawEnergy();
+        BigNumber totalStoredEnergy = selectedSphere == null
+                ? new BigNumber(0) : selectedSphere.getStoredEnergy();
+        double maxDoublePower = selectedSphere == null ? 0 : selectedSphere.getCachedTotalPowerFE();
+        generatedEnergy = totalGeneratedEnergy;
+        storedEnergy = totalStoredEnergy;
+        rawEnergy = totalStoredEnergy.deepCopy();
+        this.totalPower = maxDoublePower;
+        this.darkMatterResonance = data.getMaximumDarkMatterResonanceExact();
+        this.hierarchyEffectLayers = data.getCosmicHeart().getHierarchyEffectLayersExact();
+        this.cosmicHeartActive = data.getCosmicHeart().isActive();
+        this.cosmicHeartProgress = data.getCosmicHeart().getProgress().doubleValue();
+        this.cosmicHeartComplete = data.isCosmicHeartComplete();
+        this.cosmicHeartBatchDisplay = data.getCosmicHeart().getBatchCountDisplay();
+        this.queuedCosmicHeartDisplay = NumberUtils.getDisplayAbsoluteInteger(
+                data.getQueuedCosmicHeartsExact());
+        this.cosmicHeartBeamDisplay = data.getCosmicHeart().getBeamProgressDisplay();
+        this.cosmicHeartSailDisplay = data.getCosmicHeart().getSolarPanelProgressDisplay();
+        this.hierarchyLevel = UniverseHierarchy.getUnlockedLevel(totalWrappedValue).name();
+        if (selectedSphere != null) {
+            this.interactionMode = selectedSphere.getInteractionMode().name();
+            if (selectedSphere.isAntimatterStar() && selectedSphere.getAntimatterData() != null) {
+                this.antimatterProgress = selectedSphere.getAntimatterData().getCurrentProgress();
             }
         }
     }
@@ -112,17 +124,23 @@ public class DysonHubBlockEntity extends BlockEntity {
     }
 
     public void openGui(Player player) {
-        if (player instanceof ServerPlayer serverPlayer) {
+        if (player instanceof ServerPlayer serverPlayer
+                && (claimLegacyOwner(player) || canUse(player))) {
+            DysonSphereProgressSavedData data = DysonSphereProgressSavedData.get(level);
+            if (data != null) {
+                data.subscribeForClientSync(serverPlayer.getStringUUID(), "*");
+                refreshSnapshot(data);
+            }
             DysonCubeProject.NETWORK.sendTo(new ClientboundOpenDysonHubPacket(
                     currentStar.serializeToString(),
                     totalPower,
                     totalWrapped,
                     totalWrappedExact,
                     hierarchyLevel,
-                    NumberUtils.getScientificInteger(
+                    NumberUtils.getDisplayAbsoluteInteger(
                             UniverseHierarchy.effectiveBatchSize(
                                     totalWrappedValue, hierarchyEffectLayers)),
-                    NumberUtils.getScientificInteger(
+                    NumberUtils.getDisplayAbsoluteInteger(
                             UniverseHierarchy.nextBatchThreshold(totalWrappedValue)),
                     UniverseHierarchy.isBatchSizeCapped(
                             totalWrappedValue, hierarchyEffectLayers),
@@ -138,8 +156,14 @@ public class DysonHubBlockEntity extends BlockEntity {
                     getTotalPowerDisplay(),
                     getStoredEnergyDisplay(),
                     NumberUtils.getCompactBigNumberStorageCalculation(generatedEnergy),
-                    NumberUtils.getCompactBigNumberStorageCalculation(storedEnergy)
+                     NumberUtils.getCompactBigNumberStorageCalculation(storedEnergy),
+                     worldPosition.asLong(), dysonSphereId,
+                     String.join(";", data == null ? java.util.List.of() : data.getSphereIds())
             ), serverPlayer);
+            if (data != null && serverPlayer.level().getServer() != null) {
+                DysonCubeProject.NETWORK.sendTo(new DysonSphereSyncMessage(data.getCachedClientSyncTag(
+                        serverPlayer.level().getServer().registryAccess())), serverPlayer);
+            }
         }
     }
 
@@ -159,29 +183,77 @@ public class DysonHubBlockEntity extends BlockEntity {
     public double getCosmicHeartProgress() { return cosmicHeartProgress; }
     public String getInteractionMode() { return interactionMode; }
     public double getAntimatterProgress() { return antimatterProgress; }
+    public String getEnergySourceId() {
+        DysonSphereProgressSavedData data = energyData();
+        return data == null ? dysonSphereId : resolveEnergySourceId(data);
+    }
+
+    public void setEnergySource(String sourceId) {
+        if (level == null || level.isClientSide || sourceId == null) return;
+        DysonSphereProgressSavedData data = DysonSphereProgressSavedData.get(level);
+        if (data == null || !data.getSpheres().containsKey(sourceId)) return;
+        if (!sourceId.equals(dysonSphereId)) {
+            dysonSphereId = sourceId;
+            setChanged();
+            refreshSnapshot(data);
+        }
+    }
+
+    public void cycleEnergySource() {
+        if (level == null || level.isClientSide) return;
+        DysonSphereProgressSavedData data = DysonSphereProgressSavedData.get(level);
+        if (data == null) return;
+        java.util.List<String> sourceIds = data.getSphereIds();
+        if (sourceIds.isEmpty()) return;
+        String current = resolveEnergySourceId(data);
+        int next = (sourceIds.indexOf(current) + 1) % sourceIds.size();
+        setEnergySource(sourceIds.get(next));
+    }
 
     // ==================== 能量接口 ====================
 
     /** 获取寰宇能量 BigNumber */
     public BigNumber getRawEnergy() { return rawEnergy.deepCopy(); }
 
-    public IBigNumberEnergyStorage getBigEnergyStorage() { return bigEnergyStorage; }
-    public IFNEnergyStorage getFluxEnergyStorage() { return fluxEnergyStorage; }
-    public IEnergyStorage getForgeEnergyStorage() { return forgeEnergyStorage; }
+    public IBigNumberEnergyStorage getBigEnergyStorage() {
+        return isActiveHub() ? bigEnergyStorage : null;
+    }
+    public IFNEnergyStorage getFluxEnergyStorage() {
+        return isActiveHub() ? fluxEnergyStorage : null;
+    }
+    public IEnergyStorage getForgeEnergyStorage() {
+        return isActiveHub() ? forgeEnergyStorage : null;
+    }
 
-    /** 在所有星体缓存中按顺序抽取能量；模拟抽取不会修改星体数据。 */
     private BigNumber extractEnergyFromSpheres(BigNumber maximum, boolean simulate) {
-        if (maximum == null || maximum.signum() <= 0 || level == null || level.isClientSide) {
+        if (maximum == null || maximum.signum() <= 0 || !canExtractStoredEnergy()) {
             return new BigNumber(0);
         }
-        DysonSphereProgressSavedData data = DysonSphereProgressSavedData.get(level);
+        DysonSphereProgressSavedData data = energyData();
         if (data == null) return new BigNumber(0);
-        BigNumber extractedTotal = data.extractStoredEnergy(maximum, simulate);
+        String sourceId = resolveEnergySourceId(data);
+        BigNumber extractedTotal = data.extractStoredEnergy(sourceId, maximum, simulate);
         if (!simulate && !extractedTotal.isEmpty()) {
-            this.storedEnergy.subtract(extractedTotal.deepCopy());
+            this.storedEnergy = data.getStoredEnergy(sourceId);
             this.rawEnergy = this.storedEnergy.deepCopy();
         }
         return extractedTotal;
+    }
+
+    DysonSphereProgressSavedData energyData() {
+        return DysonSphereProgressSavedData.get(level);
+    }
+
+    private boolean canExtractStoredEnergy() {
+        return !isRemoved() && isActiveHub();
+    }
+
+    private BigNumber currentStoredEnergy() {
+        if (level != null && level.isClientSide) return storedEnergy.deepCopy();
+        if (!canExtractStoredEnergy()) return new BigNumber(0);
+        DysonSphereProgressSavedData data = energyData();
+        return currentEnergyForStorage(data,
+                data == null ? dysonSphereId : resolveEnergySourceId(data), storedEnergy);
     }
 
     private final class HubBigEnergyStorage implements IBigNumberEnergyStorage {
@@ -190,9 +262,9 @@ public class DysonHubBlockEntity extends BlockEntity {
             return extractEnergyFromSpheres(maximum, simulate);
         }
         @Override public BigNumber getEnergyStored() {
-            return storedEnergy.deepCopy();
+            return currentStoredEnergy();
         }
-        @Override public boolean canExtract() { return true; }
+        @Override public boolean canExtract() { return canExtractStoredEnergy(); }
         @Override public boolean canReceive() { return false; }
     }
 
@@ -201,9 +273,9 @@ public class DysonHubBlockEntity extends BlockEntity {
         @Override public long extractEnergyL(long maximum, boolean simulate) {
             return extractEnergyFromSpheres(BigNumber.valueOf(maximum), simulate).getEnergyStoredLong();
         }
-        @Override public long getEnergyStoredL() { return getBigEnergyStorage().getEnergyStored().getEnergyStoredLong(); }
+        @Override public long getEnergyStoredL() { return currentStoredEnergy().getEnergyStoredLong(); }
         @Override public long getMaxEnergyStoredL() { return Long.MAX_VALUE; }
-        @Override public boolean canExtract() { return true; }
+        @Override public boolean canExtract() { return canExtractStoredEnergy(); }
         @Override public boolean canReceive() { return false; }
     }
 
@@ -214,16 +286,17 @@ public class DysonHubBlockEntity extends BlockEntity {
             return (int) Math.min(Integer.MAX_VALUE, extracted);
         }
         @Override public int getEnergyStored() {
-            return (int) Math.min(Integer.MAX_VALUE, getBigEnergyStorage().getEnergyStored().getEnergyStoredLong());
+            return (int) Math.min(Integer.MAX_VALUE, currentStoredEnergy().getEnergyStoredLong());
         }
         @Override public int getMaxEnergyStored() { return Integer.MAX_VALUE; }
-        @Override public boolean canExtract() { return true; }
+        @Override public boolean canExtract() { return canExtractStoredEnergy(); }
         @Override public boolean canReceive() { return false; }
     }
 
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider provider) {
         super.saveAdditional(tag, provider);
+        if (ownerUuid != null) tag.putUUID("ownerUuid", ownerUuid);
         tag.putString("dysonSphereId", dysonSphereId);
         tag.put("energy", storedEnergy.toTag());
     }
@@ -231,12 +304,66 @@ public class DysonHubBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider provider) {
         super.loadAdditional(tag, provider);
+        ownerUuid = tag.hasUUID("ownerUuid") ? tag.getUUID("ownerUuid") : null;
         this.dysonSphereId = tag.getString("dysonSphereId");
         if (tag.contains("energy")) {
-            storedEnergy = BigNumber.fromTag(tag.getCompound("energy"));
+            storedEnergy = BigNumberNbt.read(tag, "energy", new BigNumber(0));
             if (storedEnergy.isImmutable()) storedEnergy = storedEnergy.deepCopy();
             rawEnergy = storedEnergy.deepCopy();
         }
+    }
+
+    public void setOwner(UUID ownerUuid) {
+        if (ownerUuid == null || ownerUuid.equals(this.ownerUuid)) return;
+        this.ownerUuid = ownerUuid;
+        setChanged();
+        isActiveHub();
+    }
+
+    public boolean canUse(Player player) {
+        return player != null && ownerUuid != null
+                && FTBTeamsHubAccess.canAccess(player, ownerUuid) && isActiveHub();
+    }
+
+    public boolean isActiveHub() {
+        if (level == null || level.isClientSide || ownerUuid == null) return false;
+        HubOwnershipSavedData ownership = HubOwnershipSavedData.get(level);
+        return ownership != null && ownership.claim(HUB_TYPE, ownerUuid, level.dimension(), worldPosition);
+    }
+
+    public void releaseOwnership() {
+        if (level == null || level.isClientSide || ownerUuid == null) return;
+        HubOwnershipSavedData ownership = HubOwnershipSavedData.get(level);
+        if (ownership != null) ownership.release(HUB_TYPE, ownerUuid, level.dimension(), worldPosition);
+    }
+
+    private boolean claimLegacyOwner(Player player) {
+        if (ownerUuid != null || player == null || level == null || level.isClientSide) {
+            return false;
+        }
+        setOwner(player.getUUID());
+        return isActiveHub();
+    }
+
+    private String resolveEnergySourceId(DysonSphereProgressSavedData data) {
+        if (data == null) return "";
+        String configured = dysonSphereId;
+        if (configured.isEmpty() && ownerUuid != null
+                && data.getSpheres().containsKey(ownerUuid.toString())) {
+            configured = ownerUuid.toString();
+        }
+        String resolved = data.resolveSphereId(configured);
+        if (!resolved.equals(dysonSphereId)) {
+            dysonSphereId = resolved;
+            setChanged();
+        }
+        return resolved;
+    }
+
+    static BigNumber currentEnergyForStorage(DysonSphereProgressSavedData data,
+                                             String sourceId, BigNumber snapshot) {
+        if (data == null) return snapshot == null ? new BigNumber(0) : snapshot.deepCopy();
+        return data.getStoredEnergy(sourceId);
     }
 }
 

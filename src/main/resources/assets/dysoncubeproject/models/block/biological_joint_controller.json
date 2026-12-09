@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "dysoncubeproject:block/biological_catch_hub_side",
+    "down": "minecraft:block/iron_block",
+    "up": "dysoncubeproject:block/biological_processing_hub_top",
+    "north": "dysoncubeproject:block/biological_catch_hub_top",
+    "south": "dysoncubeproject:block/biological_processing_hub_side",
+    "west": "dysoncubeproject:block/biological_catch_hub_side",
+    "east": "dysoncubeproject:block/biological_processing_hub_side"
+  }
+}

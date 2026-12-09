@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "C": {
+      "item": "minecraft:comparator"
+    },
+    "G": {
+      "item": "minecraft:glowstone"
+    },
+    "N": {
+      "item": "minecraft:netherite_ingot"
+    }
+  },
+  "pattern": [
+    "GNG",
+    "CNC",
+    "GNG"
+  ],
+  "result": {
+    "count": 1,
+    "item": "dysoncubeproject:bignumber_energy_output_port"
+  }
+}

@@ -22,7 +22,7 @@ class DCPFluxAPITest {
     void valuesAboveDoubleRangeProjectToInfinity() {
         BigNumber value = BigNumber.scientific("1", 309);
 
-        assertEquals(Double.POSITIVE_INFINITY, DCPFluxAPI.toDouble(value));
+        assertEquals(Double.MAX_VALUE, DCPFluxAPI.toDouble(value));
         assertTrue(DCPFluxAPI.isInfinite(value));
     }
 

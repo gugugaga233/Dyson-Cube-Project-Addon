@@ -1,0 +1,10 @@
+{
+  "$schema": "../schema.json",
+  "includes": ["terminal.json"],
+  "widgets": {
+    "verticalToolbar": {
+      "left": 3,
+      "top": 1
+    }
+  }
+}

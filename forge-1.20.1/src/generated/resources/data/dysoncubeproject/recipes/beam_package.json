@@ -1,0 +1,39 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "forge:and",
+          "values": [
+            {
+              "type": "forge:item_exists",
+              "item": "dysoncubeproject:beam_package"
+            }
+          ]
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "category": "misc",
+        "key": {
+          "G": {
+            "item": "dysoncubeproject:beam"
+          },
+          "I": {
+            "tag": "forge:storage_blocks/copper"
+          }
+        },
+        "pattern": [
+          " G ",
+          "GIG",
+          " G "
+        ],
+        "result": {
+          "item": "dysoncubeproject:beam_package"
+        },
+        "show_notification": true
+      }
+    }
+  ]
+}

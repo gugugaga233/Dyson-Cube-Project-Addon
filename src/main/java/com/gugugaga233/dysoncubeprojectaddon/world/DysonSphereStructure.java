@@ -3,12 +3,15 @@ package com.gugugaga233.dysoncubeprojectaddon.world;
 import com.gugugaga233.dysoncubeprojectaddon.Config;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.AntimatterStarData;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.AstrophysicalCalculator;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.BigNumberNbt;
 import sonar.fluxnetworks.api.energy.BigNumber;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.CosmicHeart;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.FluxMath8;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.StarData;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.UniverseHierarchy;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.UniverseRandomizer;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.OreProcessingEnergyTransactions;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.OreProcessingInputTransactions;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -17,6 +20,7 @@ import org.jetbrains.annotations.UnknownNullability;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.UUID;
 import sonar.fluxnetworks.api.energy.AbsoluteInteger;
 
 /**
@@ -43,6 +47,10 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
     private BigNumber beams = new BigNumber(0);
     private BigNumber solarPanels = new BigNumber(0);
     private BigNumber storedEnergy = new BigNumber(0);
+    private Tag unreadableStoredEnergy;
+    private boolean storedEnergyMissingWithReceipt;
+    private Tag preservedLegacyStoredPower;
+    private OreProcessingEnergyTransactions processingEnergyTransactions = new OreProcessingEnergyTransactions();
     private BigNumber lastConsumedEnergy = new BigNumber(0);
     private BigNumber beamReserve = new BigNumber(0);
     private BigNumber solarPanelReserve = new BigNumber(0);
@@ -163,6 +171,12 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
 
     public BigNumber getStoredEnergy() { return this.storedEnergy.deepCopy(); }
     public BigNumber getLastConsumedEnergy() { return this.lastConsumedEnergy.deepCopy(); }
+
+    public boolean resetLastConsumedEnergy() {
+        if (this.lastConsumedEnergy.isZero()) return false;
+        this.lastConsumedEnergy = new BigNumber(0);
+        return true;
+    }
 
     public double getProgress() {
         BigNumber required = getRequiredSolarPanels();
@@ -446,8 +460,12 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
         CosmicHeart heart = data.getCosmicHeart();
         if (!heart.isTargetFor(sphereId)) return true;
 
-        heart.ensureStructureTarget(sphereId, getRequiredBeams(), getRequiredSolarPanels());
-        if (heart.acceptStructureMaterials(this.beamReserve, this.solarPanelReserve)) {
+        boolean changed = heart.ensureStructureTarget(
+                sphereId, getRequiredBeams(), getRequiredSolarPanels());
+        CosmicHeart.StructureMaterialResult transfer = heart.acceptStructureMaterialsDetailed(
+                this.beamReserve, this.solarPanelReserve);
+        changed |= transfer.changed();
+        if (transfer.completed()) {
             StarData completedTarget = this.currentStarData;
             AbsoluteInteger completedHearts = heart.getBatchCountExact();
             FluxMath8.addInPlace(this.totalWrapped, completedHearts);
@@ -462,7 +480,7 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
             checkAndUpdateLevel();
             markPowerDirty();
         }
-        data.setDirty();
+        if (changed) data.setDirty();
         return true;
     }
 
@@ -576,19 +594,34 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
 
     /** Estimates the current finite settlement without expanding oversized reserves. */
     private AbsoluteInteger estimateAffordableSettlement(AbsoluteInteger maximum) {
-        UniverseRandomizer.AverageStructureCost average =
-                UniverseRandomizer.averageStructureCost(this.totalWrapped);
-        long hierarchyCostPermille = UniverseHierarchy.expectedCostPermille(this.totalWrapped);
-        AbsoluteInteger panels = affordableExpectedCount(
-                this.solarPanelReserve, average.solarPanels(), hierarchyCostPermille, maximum);
-        AbsoluteInteger beams = affordableExpectedCount(
-                this.beamReserve, average.beams(), hierarchyCostPermille, maximum);
-        AbsoluteInteger estimate = minimum(panels, beams);
-        if (maximum != null) estimate = minimum(estimate, maximum);
-        if (estimate.isZero()
-                && (!this.beamReserve.isZero() || !this.solarPanelReserve.isZero())) {
+        if (maximum != null && maximum.isZero()) return new AbsoluteInteger();
+        refreshStructureRequirementCache();
+        BigNumber missingBeams = positiveDifference(requiredBeamsCache, this.beams);
+        BigNumber missingPanels = positiveDifference(requiredSolarPanelsCache, this.solarPanels);
+        if (this.beamReserve.compareTo(missingBeams) < 0
+                || this.solarPanelReserve.compareTo(missingPanels) < 0) {
             return absolute(1L);
         }
+        AbsoluteInteger remainingMaximum = maximum == null ? null : maximum.copy();
+        if (remainingMaximum != null) {
+            remainingMaximum.decrement();
+            if (remainingMaximum.isZero()) return absolute(1L);
+        }
+        BigNumber remainingBeams = this.beamReserve.deepCopy();
+        BigNumber remainingPanels = this.solarPanelReserve.deepCopy();
+        remainingBeams.extractContainer(missingBeams);
+        remainingPanels.extractContainer(missingPanels);
+        AbsoluteInteger nextWrapped = this.totalWrapped.copy();
+        nextWrapped.increment();
+        UniverseRandomizer.AverageStructureCost average =
+                UniverseRandomizer.averageStructureCost(nextWrapped);
+        long hierarchyCostPermille = UniverseHierarchy.expectedCostPermille(nextWrapped);
+        AbsoluteInteger panels = affordableExpectedCount(
+                remainingPanels, average.solarPanels(), hierarchyCostPermille, remainingMaximum);
+        AbsoluteInteger beams = affordableExpectedCount(
+                remainingBeams, average.beams(), hierarchyCostPermille, remainingMaximum);
+        AbsoluteInteger estimate = minimum(panels, beams);
+        estimate.increment();
         return estimate;
     }
 
@@ -782,8 +815,7 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
 
     /** Adds several elapsed ticks in one Flux operation without changing total generation. */
     public void generatePower(long elapsedTicks) {
-        if (elapsedTicks <= 0L) return;
-        this.lastConsumedEnergy = new BigNumber(0);
+        if (!storedEnergyAvailableForProcessing() || elapsedTicks <= 0L) return;
         if (this.powerDirty) {
             recalculatePower();
         }
@@ -797,14 +829,14 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
      * 提取能量（保持原接口兼容）
      */
     public int extractPower(int amount) {
-        if (amount <= 0) return 0;
+        if (!storedEnergyAvailableForProcessing() || amount <= 0) return 0;
         long extracted = this.storedEnergy.extractChunk(amount);
         this.lastConsumedEnergy.addEnergy(extracted);
         return (int) extracted;
     }
 
     public BigNumber extractEnergy(BigNumber maximum, boolean simulate) {
-        if (maximum == null || maximum.isEmpty() || this.storedEnergy.isEmpty()) {
+        if (!storedEnergyAvailableForProcessing() || maximum == null || maximum.isEmpty() || this.storedEnergy.isEmpty()) {
             return new BigNumber(0);
         }
         BigNumber extracted = simulate
@@ -814,6 +846,38 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
             this.lastConsumedEnergy.addEnergy(extracted.deepCopy());
         }
         return extracted;
+    }
+
+    public void refundEnergy(BigNumber amount) {
+        if (!storedEnergyAvailableForProcessing() || amount == null || amount.signum() <= 0) return;
+        this.storedEnergy.addEnergy(amount.deepCopy());
+        this.lastConsumedEnergy.subtract(this.lastConsumedEnergy.quote(amount.deepCopy()));
+    }
+
+    public UUID processingEnergyAccountId() {
+        return storedEnergyAvailableForProcessing() ? processingEnergyTransactions.identity() : null;
+    }
+
+    public OreProcessingInputTransactions.Receipt processingEnergyReceipt(UUID accountId, UUID transactionId) {
+        return accountId != null && accountId.equals(processingEnergyAccountId())
+                ? processingEnergyTransactions.receipt(transactionId) : null;
+    }
+
+    public boolean retainProcessingEnergy(UUID accountId, UUID transactionId, boolean protect) {
+        return storedEnergyAvailableForProcessing()
+                && processingEnergyTransactions.retain(accountId, transactionId, protect);
+    }
+
+    public boolean applyProcessingEnergy(UUID accountId, UUID transactionId, BigNumber amount,
+                                         OreProcessingInputTransactions.Action action) {
+        if (!storedEnergyAvailableForProcessing()) return false;
+        var result = processingEnergyTransactions.apply(storedEnergy, accountId, transactionId, amount, action);
+        if (!result.accepted()) return false;
+        storedEnergy = result.remaining();
+        if (result.changed() && action == OreProcessingInputTransactions.Action.COMPLETE) {
+            lastConsumedEnergy.addEnergy(amount.deepCopy());
+        }
+        return true;
     }
 
     /**
@@ -1132,7 +1196,11 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
         CompoundTag tag = new CompoundTag();
         tag.put(TAG_BEAMS_BIG, this.beams.toTag());
         tag.put(TAG_SOLAR_PANELS_BIG, this.solarPanels.toTag());
-        tag.put("storedEnergy", this.storedEnergy.toTag());
+        if (unreadableStoredEnergy != null) tag.put("storedEnergy", unreadableStoredEnergy.copy());
+        else if (storedEnergyMissingWithReceipt) {
+            if (preservedLegacyStoredPower != null) tag.put("storedPower", preservedLegacyStoredPower.copy());
+        } else tag.put("storedEnergy", this.storedEnergy.toTag());
+        processingEnergyTransactions.write(tag);
         tag.put("lastConsumedEnergy", this.lastConsumedEnergy.toTag());
         tag.put("beamReserve", this.beamReserve.toTag());
         tag.put("solarPanelReserve", this.solarPanelReserve.toTag());
@@ -1175,9 +1243,23 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
         this.solarPanels = tag.contains(TAG_SOLAR_PANELS_BIG, Tag.TAG_COMPOUND)
                 ? BigNumber.fromTag(tag.getCompound(TAG_SOLAR_PANELS_BIG))
                 : BigNumber.valueOf(Math.max(0, tag.getInt("solarPanels")));
-        this.storedEnergy = tag.contains("storedEnergy")
-                ? BigNumber.fromTag(tag.getCompound("storedEnergy"))
-                : BigNumber.valueOf(tag.getInt("storedPower"));
+        unreadableStoredEnergy = null;
+        preservedLegacyStoredPower = null;
+        storedEnergyMissingWithReceipt = !tag.contains("storedEnergy")
+                && tag.contains(OreProcessingEnergyTransactions.NBT_KEY);
+        this.storedEnergy = BigNumber.valueOf(Math.max(0, tag.getInt("storedPower")));
+        if (storedEnergyMissingWithReceipt && tag.contains("storedPower")) {
+            preservedLegacyStoredPower = tag.get("storedPower").copy();
+        }
+        if (tag.contains("storedEnergy")) {
+            try {
+                this.storedEnergy = BigNumberNbt.readStrict(tag.get("storedEnergy"));
+            } catch (RuntimeException malformed) {
+                this.storedEnergy = new BigNumber(0);
+                unreadableStoredEnergy = tag.get("storedEnergy").copy();
+            }
+        }
+        processingEnergyTransactions = OreProcessingEnergyTransactions.read(tag);
         this.lastConsumedEnergy = tag.contains("lastConsumedEnergy")
                 ? BigNumber.fromTag(tag.getCompound("lastConsumedEnergy"))
                 : BigNumber.valueOf(tag.getInt("lastConsumedPower"));
@@ -1250,6 +1332,10 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
             this.currentHierarchyLevel = "SINGLE_STAR";
         }
         markPowerDirty();
+    }
+
+    private boolean storedEnergyAvailableForProcessing() {
+        return unreadableStoredEnergy == null && !storedEnergyMissingWithReceipt;
     }
 
     /**

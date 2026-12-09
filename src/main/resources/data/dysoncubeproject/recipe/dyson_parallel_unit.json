@@ -1,0 +1,22 @@
+{
+  "neoforge:conditions": [
+    { "type": "neoforge:mod_loaded", "modid": "ae2" }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BCB",
+    "BAP",
+    "BCB"
+  ],
+  "key": {
+    "B": { "item": "dysoncubeproject:compressed_beam" },
+    "C": { "item": "ae2:calculation_processor" },
+    "A": { "item": "ae2:crafting_accelerator" },
+    "P": { "item": "ae2:engineering_processor" }
+  },
+  "result": {
+    "id": "dysoncubeproject_addon:dyson_parallel_unit",
+    "count": 1
+  }
+}

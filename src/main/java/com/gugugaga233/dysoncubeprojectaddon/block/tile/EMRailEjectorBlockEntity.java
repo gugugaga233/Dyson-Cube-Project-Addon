@@ -413,7 +413,8 @@ IComponentHarness {
     public List<IFactory<? extends IScreenAddon>> getScreenAddons() {
         ArrayList<IFactory<? extends IScreenAddon>> list = new ArrayList<IFactory<? extends IScreenAddon>>();
         list.addAll(this.input.getScreenAddons());
-        list.add(() -> new DysonProgressGuiAddon(this.dysonSphereId, 62, 24));
+        list.add(() -> new DysonProgressGuiAddon(this.dysonSphereId,
+                DysonProgressGuiAddon.STATUS_POS_X, DysonProgressGuiAddon.STATUS_POS_Y));
         list.add(() -> new SubscribeDysonGuiAddon(this.dysonSphereId, 9, 84));
         list.addAll(this.power.getScreenAddons());
         list.addAll(this.progressBarComponent.getScreenAddons());

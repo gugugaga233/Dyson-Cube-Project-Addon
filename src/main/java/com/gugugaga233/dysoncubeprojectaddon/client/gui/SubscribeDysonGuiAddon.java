@@ -32,6 +32,7 @@ import net.minecraft.network.chat.Component;
 public class SubscribeDysonGuiAddon
 extends BasicScreenAddon {
     private static boolean realtimeSubscriptionActive;
+    private static boolean preserveNextScreenClose;
     private final String dysonID;
     private int guiX;
     private int guiY;
@@ -70,8 +71,7 @@ extends BasicScreenAddon {
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (this.isMouseOver(mouseX - (double)this.guiX, mouseY - (double)this.guiY)) {
-            realtimeSubscriptionActive = true;
-            DysonCubeProject.NETWORK.sendToServer((Message)new ClientSubscribeSphereMessage(this.dysonID));
+            subscribe(this.dysonID);
             return true;
         }
         return false;
@@ -84,6 +84,31 @@ extends BasicScreenAddon {
         if (Minecraft.getInstance().getConnection() != null) {
             DysonCubeProject.NETWORK.sendToServer((Message)new ClientUnsubscribeSphereMessage());
         }
+    }
+
+    public static void markRealtimeSubscriptionActive() {
+        realtimeSubscriptionActive = true;
+    }
+
+    /** Starts the same live snapshot used by the manual subscribe button. */
+    public static void subscribe(String dysonID) {
+        if (dysonID == null || dysonID.isBlank()) return;
+        realtimeSubscriptionActive = true;
+        if (Minecraft.getInstance().getConnection() != null) {
+            DysonCubeProject.NETWORK.sendToServer((Message)new ClientSubscribeSphereMessage(dysonID));
+        }
+    }
+
+    public static void preserveSubscriptionOnNextClose() {
+        preserveNextScreenClose = true;
+    }
+
+    public static void handleScreenClosing() {
+        if (preserveNextScreenClose) {
+            preserveNextScreenClose = false;
+            return;
+        }
+        unsubscribeActive();
     }
 }
 

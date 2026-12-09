@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "dysoncubeproject:block/biological_catch_hub_side",
+    "top": "dysoncubeproject:block/biological_catch_hub_top",
+    "bottom": "dysoncubeproject:block/biological_catch_hub_bottom"
+  }
+}

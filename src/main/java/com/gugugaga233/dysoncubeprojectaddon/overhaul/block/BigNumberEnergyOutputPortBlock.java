@@ -50,8 +50,10 @@ public class BigNumberEnergyOutputPortBlock extends Block implements EntityBlock
                                                 BlockHitResult hitResult) {
         if (!level.isClientSide && level.getBlockEntity(pos) instanceof BigNumberEnergyOutputPortBlockEntity port) {
             player.displayClientMessage(Component.translatable(
-                    "message.dysoncubeproject.bignumber_energy_output_port.energy",
-                    port.getEnergyDisplay(), port.isHubConnected(), port.isBigNumberNetworkConnected()), true);
+                    "message.dysoncubeproject.bignumber_energy_output_port.energy_only",
+                    port.getEnergyDisplay(), port.isEnergySourceConnected(),
+                    port.isBigNumberNetworkConnected()), true);
+            player.displayClientMessage(port.getEnergySourceDiagnostics(), false);
         }
         return InteractionResult.SUCCESS;
     }

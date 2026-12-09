@@ -11,8 +11,9 @@ public final class ClientPacketDispatcher {
     private static final Consumer<Object> NO_OP = ignored -> { };
 
     private static Consumer<ClientboundOpenDysonHubPacket> dysonHub = noOp();
-    private static Consumer<ClientboundOpenCosmicMiningHubPacket> miningHub = noOp();
+    private static Consumer<ClientboundCosmicMiningHubSnapshotPartPacket> miningHub = noOp();
     private static Consumer<ClientboundOpenOreProcessingHubPacket> processingHub = noOp();
+    private static Consumer<ClientboundOpenBiologicalHubPacket> biologicalHub = noOp();
     private static Consumer<ClientboundCosmicHeartRewardPacket> cosmicHeartReward = noOp();
     private static Consumer<ClientboundPrimordialQiChoicePacket> primordialQiChoice = noOp();
     private static Consumer<DysonSphereSyncMessage> dysonSphereSync = noOp();
@@ -25,12 +26,16 @@ public final class ClientPacketDispatcher {
         dysonHub = handler;
     }
 
-    public static void setMiningHubHandler(Consumer<ClientboundOpenCosmicMiningHubPacket> handler) {
+    public static void setMiningHubHandler(Consumer<ClientboundCosmicMiningHubSnapshotPartPacket> handler) {
         miningHub = handler;
     }
 
     public static void setProcessingHubHandler(Consumer<ClientboundOpenOreProcessingHubPacket> handler) {
         processingHub = handler;
+    }
+
+    public static void setBiologicalHubHandler(Consumer<ClientboundOpenBiologicalHubPacket> handler) {
+        biologicalHub = handler;
     }
 
     public static void setCosmicHeartRewardHandler(Consumer<ClientboundCosmicHeartRewardPacket> handler) {
@@ -53,12 +58,16 @@ public final class ClientPacketDispatcher {
         dysonHub.accept(packet);
     }
 
-    public static void handle(ClientboundOpenCosmicMiningHubPacket packet) {
+    public static void handle(ClientboundCosmicMiningHubSnapshotPartPacket packet) {
         miningHub.accept(packet);
     }
 
     public static void handle(ClientboundOpenOreProcessingHubPacket packet) {
         processingHub.accept(packet);
+    }
+
+    public static void handle(ClientboundOpenBiologicalHubPacket packet) {
+        biologicalHub.accept(packet);
     }
 
     public static void handle(ClientboundCosmicHeartRewardPacket packet) {

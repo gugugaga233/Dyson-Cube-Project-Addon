@@ -1,0 +1,13 @@
+{
+  "conditions": [{"type": "forge:mod_loaded", "modid": "ae2"}],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["CDC", "SPS", "CDC"],
+  "key": {
+    "C": {"item": "ae2:calculation_processor"},
+    "D": {"tag": "forge:gems/diamond"},
+    "S": {"item": "dysoncubeproject:solar_sail"},
+    "P": {"item": "ae2:pattern_provider"}
+  },
+  "result": {"item": "dysoncubeproject_addon:dyson_pattern_provider", "count": 1}
+}

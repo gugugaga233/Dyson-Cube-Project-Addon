@@ -763,6 +763,21 @@ class DysonSphereStructureTest {
     }
 
     @Test
+    void consumedEnergyAccumulatesAcrossPowerGenerationUntilWindowReset() {
+        DysonSphereStructure structure = poweredStructure();
+        structure.extractEnergy(BigNumber.valueOf(100L), false);
+
+        structure.generatePower(5L);
+        assertBigNumberEquals("100", structure.getLastConsumedEnergy());
+
+        structure.extractEnergy(BigNumber.valueOf(50L), false);
+        assertBigNumberEquals("150", structure.getLastConsumedEnergy());
+        assertTrue(structure.resetLastConsumedEnergy());
+        assertBigNumberEquals("0", structure.getLastConsumedEnergy());
+        assertFalse(structure.resetLastConsumedEnergy());
+    }
+
+    @Test
     void batchedGenerationMatchesIndividualTicks() {
         DysonSphereStructure individual = poweredStructure();
         DysonSphereStructure batched = poweredStructure();

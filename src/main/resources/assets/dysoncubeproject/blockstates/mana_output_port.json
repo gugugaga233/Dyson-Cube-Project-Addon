@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "dysoncubeproject:block/mana_output_port"
+    }
+  }
+}

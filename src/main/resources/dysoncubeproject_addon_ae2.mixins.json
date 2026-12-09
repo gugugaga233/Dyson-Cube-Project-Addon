@@ -1,0 +1,32 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.gugugaga233.dysoncubeprojectaddon.mixin.ae2",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "CraftingCPUClusterMixin",
+    "DysonCraftingSchedulingMixin",
+    "DysonCraftingServiceSessionsMixin",
+    "DysonCraftingExecutionMixin",
+    "DysonCraftingBreakSessionsMixin",
+    "DysonCraftingLogicAccessor",
+    "DysonCraftingJobAccessor",
+    "DysonCraftingTaskAccessor",
+    "DysonWorkbenchProviderAccessor",
+    "DysonPatternProviderAccessor",
+    "AppEngSlotAccessor",
+    "DysonPatternInventoryMixin",
+    "DysonPatternSlotMixin",
+    "DysonCraftingStatusMenuMixin",
+    "NetworkStorageExactAmountViewMixin",
+    "IOPortBlockEntityMixin"
+  ],
+  "client": [
+    "DysonPatternScreenAccessor",
+    "DysonCPUSelectionListMixin",
+    "DysonCPUInfoBarMetricMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

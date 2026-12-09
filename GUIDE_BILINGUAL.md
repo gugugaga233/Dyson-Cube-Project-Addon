@@ -8,17 +8,17 @@ This guide is written for both Chinese and English players. Names may vary sligh
 
 ### 中文
 
-1. 安装与当前 Minecraft、NeoForge 和原模组版本匹配的依赖。
+1. 按[发布归档](docs/RELEASES.md)选择 Minecraft 与加载器，并安装该版本的前置。
 2. 将附属模组 JAR 放入 `mods` 文件夹。
 3. 首次进入世界前备份存档。更新模组时，先退出游戏，再替换 JAR。
-4. 如果使用 AE2、Flux 或 BetterAE 联动功能，请同时安装对应模组；这些联动不是所有核心功能的必选前置。
+4. 两个现代版 1.3.0 均需要同平台的戴森本体、Titanium、Flux Networks 和 Flux Networks Ultimate Addon。AE2 是可选联动；具体版本以对应发行说明和模组元数据为准。
 
 ### English
 
-1. Install the dependency versions matching your Minecraft, NeoForge, and original Dyson Cube Project version.
+1. Choose Minecraft and the loader from the [release archive](docs/RELEASES.md) and install the matching dependencies.
 2. Put the addon JAR in the `mods` folder.
 3. Back up your world before the first launch. Always close the game before replacing a mod JAR.
-4. Install AE2, Flux, or BetterAE when you want their integration features. They are not required for every core addon feature.
+4. Both modern 1.3.0 releases require their platform versions of Dyson Cube Project, Titanium, Flux Networks, and Flux Networks Ultimate Addon. AE2 integration is optional; check the release notes and mod metadata for version requirements.
 
 ## 2. Dyson Sphere and Stellar Progression / 戴森球与恒星进度
 

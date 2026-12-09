@@ -39,8 +39,10 @@ public final class CompressionPatternDetails implements IMolecularAssemblerSuppo
             return null;
         }
 
-        ItemStack target = definition.getReadOnlyStack().get(DCPAttachments.AE2_COMPRESSION_TARGET.get());
-        if (target == null || target.isEmpty() || !(target.getItem() instanceof CompressedItem)) {
+        var stored = definition.getReadOnlyStack().get(DCPAttachments.AE2_COMPRESSION_TARGET.get());
+        if (stored == null) return null;
+        ItemStack target = stored.toStack();
+        if (target.isEmpty() || !(target.getItem() instanceof CompressedItem)) {
             return null;
         }
 

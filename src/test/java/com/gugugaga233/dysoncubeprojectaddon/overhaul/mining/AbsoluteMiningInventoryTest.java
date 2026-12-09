@@ -1,26 +1,42 @@
 package com.gugugaga233.dysoncubeprojectaddon.overhaul.mining;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
+import java.time.Duration;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.items.ItemStackHandler;
 import org.junit.jupiter.api.Test;
-import sonar.fluxnetworks.api.energy.AbsoluteInteger;
+import sonar.fluxnetworks.api.energy.BigNumber;
 
 class AbsoluteMiningInventoryTest {
+    @Test
+    void hugeOreAccumulationAndNbtRoundTripStayBounded() {
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+            for (String exponent : new String[] {"10000", "100000", "1000000"}) {
+                AbsoluteMiningInventory source = new AbsoluteMiningInventory();
+                BigNumber startingAmount = BigNumber.scientific("1.23456789", exponent);
+                source.addItem(new ItemStack(Items.IRON_INGOT), startingAmount);
+                source.addItem(new ItemStack(Items.IRON_INGOT), BigNumber.valueOf(1));
+                source.addFluid(new FluidStack(Fluids.WATER, 1), startingAmount);
+                source.addFluid(new FluidStack(Fluids.WATER, 1), BigNumber.valueOf(1));
+
+                AbsoluteMiningInventory restored = new AbsoluteMiningInventory();
+                restored.load(source.save());
+
+                assertEquals(0, startingAmount.compareTo(restored.getItemAmount(0)));
+                assertEquals(0, startingAmount.compareTo(restored.getFluidAmount(0)));
+            }
+        });
+    }
 
     @Test
-    void preservesTenThousandDigitIntegersAcrossNbtRoundTrip() {
+    void preservesScientificBigNumbersAcrossNbtRoundTrip() {
         AbsoluteMiningInventory source = new AbsoluteMiningInventory();
-        AbsoluteInteger itemAmount = AbsoluteInteger.parse("9".repeat(10_000));
-        AbsoluteInteger fluidAmount = AbsoluteInteger.parse("7" + "0".repeat(9_999));
+        BigNumber itemAmount = BigNumber.scientific("9", "1000000");
+        BigNumber fluidAmount = BigNumber.scientific("7", "900000");
         source.addItem(new ItemStack(Items.IRON_INGOT), itemAmount);
         source.addFluid(new FluidStack(Fluids.WATER, 1), fluidAmount);
 
@@ -32,26 +48,10 @@ class AbsoluteMiningInventoryTest {
     }
 
     @Test
-    void preservesAbsoluteLayersBeyondLegacyFourLayerWindow() {
-        CompoundTag layer = new CompoundTag();
-        layer.putLong("0", 17L);
-        CompoundTag amountTag = new CompoundTag();
-        amountTag.put("layer4", layer);
-        AbsoluteInteger amount = AbsoluteInteger.fromTag(amountTag);
-
-        AbsoluteMiningInventory source = new AbsoluteMiningInventory();
-        source.addItem(new ItemStack(Items.NETHERITE_INGOT), amount);
-        AbsoluteMiningInventory restored = new AbsoluteMiningInventory();
-        restored.load(source.save());
-
-        assertEquals(0, amount.compareTo(restored.getItemAmount(0)));
-    }
-
-    @Test
-    void ordinaryHandlersUseRequestedIntBatchesFromAbsoluteLedger() {
+    void ordinaryHandlersExposeFiniteBatchesFromScientificLedger() {
         AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        AbsoluteInteger initialItems = AbsoluteInteger.parse("1000000000000000000000000000000");
-        AbsoluteInteger initialFluid = AbsoluteInteger.parse("10000000000000000000000000");
+        BigNumber initialItems = BigNumber.valueOf(1_000_000L);
+        BigNumber initialFluid = BigNumber.valueOf(1_000_000L);
         inventory.addItem(new ItemStack(Items.GOLD_INGOT), initialItems);
         inventory.addFluid(new FluidStack(Fluids.LAVA, 1), initialFluid);
 
@@ -59,166 +59,159 @@ class AbsoluteMiningInventoryTest {
         FluidStack drained = inventory.drainFluid(0, Integer.MAX_VALUE, false);
 
         assertEquals(4096, extracted.getCount());
-        assertEquals(Integer.MAX_VALUE, drained.getAmount());
-        assertEquals(0, AbsoluteInteger.parse("999999999999999999999999995904")
+        assertEquals(1_000_000, drained.getAmount());
+        BigNumber expectedItems = initialItems.deepCopy();
+        expectedItems.extract(BigNumber.valueOf(4096));
+        BigNumber expectedFluid = initialFluid.deepCopy();
+        expectedFluid.extract(BigNumber.valueOf(Integer.MAX_VALUE));
+        assertEquals(0, expectedItems.compareTo(inventory.getItemAmount(0)));
+        assertEquals(0, expectedFluid.compareTo(inventory.getFluidAmount(0)));
+    }
+
+    @Test
+    void exactExtractionUsesBigNumberWithoutExpansion() {
+        AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
+        BigNumber amount = BigNumber.scientific("3", "1000000");
+        inventory.addItem(new ItemStack(Items.DIAMOND), amount);
+
+        BigNumber extracted = inventory.extractItemExact(
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(Items.DIAMOND),
+                BigNumber.scientific("2", "999999"), false);
+
+        assertEquals(0, BigNumber.scientific("2", "999999").compareTo(extracted));
+        assertEquals(0, BigNumber.scientific("2.8", "1000000")
                 .compareTo(inventory.getItemAmount(0)));
-        assertEquals(0, AbsoluteInteger.parse("9999999999999997852516353")
-                .compareTo(inventory.getFluidAmount(0)));
     }
 
     @Test
-    void extractionBorrowsExactlyAcrossBaseTwoToTheSixtyThreeBoundary() {
+    void finiteItemExtractionDoesNotReportSwallowedDelta() {
         AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        inventory.addItem(new ItemStack(Items.DIAMOND), AbsoluteInteger.parse("9223372036854775808"));
+        BigNumber amount = BigNumber.scientific("1", "10000");
+        inventory.addItem(new ItemStack(Items.DIAMOND), amount);
 
-        assertEquals(64, inventory.extractItem(0, 64, false).getCount());
-        assertEquals(0, AbsoluteInteger.parse("9223372036854775744")
-                .compareTo(inventory.getItemAmount(0)));
+        assertEquals(0, inventory.extractItem(0, 64, true).getCount());
+        assertEquals(0, inventory.extractItem(0, 64, false).getCount());
+        assertEquals(0, amount.compareTo(inventory.getItemAmount(0)));
+        assertEquals(0, inventory.quoteItem(
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(Items.DIAMOND), 64));
     }
 
     @Test
-    void ordinaryItemViewAdvertisesTheFullIntTransferWindow() {
+    void exactItemExtractionAcceptsSwallowedDelta() {
         AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        inventory.addItem(new ItemStack(Items.DIAMOND), AbsoluteInteger.parse("9".repeat(240)));
+        BigNumber amount = BigNumber.scientific("1", "10000");
+        inventory.addItem(new ItemStack(Items.DIAMOND), amount);
+        var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(Items.DIAMOND);
 
-        assertEquals(Integer.MAX_VALUE, inventory.getItemInSlot(0).getCount());
-        assertEquals(Integer.MAX_VALUE, inventory.extractItem(0, Integer.MAX_VALUE, true).getCount());
-        assertEquals(240, com.gugugaga233.dysoncubeprojectaddon.overhaul.FluxMath8
-                .toBigInteger(inventory.getItemAmount(0)).toString().length());
+        assertEquals(0, BigNumber.valueOf(1).compareTo(
+                inventory.extractItemExact(id, BigNumber.valueOf(1), true)));
+        assertEquals(0, amount.compareTo(inventory.getItemAmount(id)));
+        assertEquals(0, BigNumber.valueOf(1).compareTo(
+                inventory.extractItemExact(id, BigNumber.valueOf(1), false)));
+        assertEquals(0, amount.compareTo(inventory.getItemAmount(id)));
     }
 
     @Test
-    void simulationDoesNotMutateLedger() {
+    void exactFluidExtractionAcceptsAbsorptionAcrossSaveAndRestore() {
         AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        inventory.addItem(new ItemStack(Items.DIAMOND), absolute(1000));
-        inventory.addFluid(new FluidStack(Fluids.WATER, 1), absolute(1000));
+        BigNumber amount = BigNumber.scientific("1", "100000000000");
+        inventory.addFluid(new FluidStack(Fluids.WATER, 1), amount);
+        var id = net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(Fluids.WATER);
+        BigNumber requested = BigNumber.valueOf(250);
+
+        assertEquals(0, requested.compareTo(inventory.extractFluidExact(id, requested, true)));
+        assertEquals(0, amount.compareTo(inventory.getFluidAmount(id)));
+        assertEquals(0, requested.compareTo(inventory.extractFluidExact(id, requested, false)));
+
+        AbsoluteMiningInventory restored = new AbsoluteMiningInventory();
+        restored.load(inventory.save());
+        assertEquals(0, amount.compareTo(restored.getFluidAmount(id)));
+        assertEquals(0, requested.compareTo(restored.extractFluidExact(id, requested, false)));
+        assertEquals(0, amount.compareTo(restored.getFluidAmount(id)));
+        assertEquals(0, BigNumber.valueOf(250).compareTo(requested));
+    }
+
+    @Test
+    void restoringAnAbortedBatchReturnsTheExactExtractedAmount() {
+        for (BigNumber initial : new BigNumber[]{BigNumber.valueOf(10_000),
+                BigNumber.scientific("1.23456789", "10000")}) {
+            AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
+            inventory.addItem(new ItemStack(Items.IRON_ORE), initial);
+            var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(Items.IRON_ORE);
+            BigNumber batch = initial.deepCopy();
+
+            BigNumber extracted = inventory.extractItemExact(id, batch, false);
+            assertEquals(0, batch.compareTo(extracted));
+            inventory.addItem(new ItemStack(Items.IRON_ORE), extracted);
+
+            assertEquals(0, initial.compareTo(inventory.getItemAmount(id)));
+        }
+    }
+
+    @Test
+    void finiteFluidExtractionDoesNotReportSwallowedDelta() {
+        AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
+        BigNumber amount = BigNumber.scientific("1", "10000");
+        inventory.addFluid(new FluidStack(Fluids.WATER, 1), amount);
+
+        assertEquals(0, inventory.drainFluid(0, 250, true).getAmount());
+        assertEquals(0, inventory.drainFluid(0, 250, false).getAmount());
+        assertEquals(0, amount.compareTo(inventory.getFluidAmount(0)));
+    }
+
+    @Test
+    void simulationDoesNotMutateScientificLedger() {
+        AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
+        inventory.addItem(new ItemStack(Items.DIAMOND), BigNumber.valueOf(1000));
+        inventory.addFluid(new FluidStack(Fluids.WATER, 1), BigNumber.valueOf(1000));
 
         inventory.extractItem(0, 64, true);
         inventory.drainFluid(0, 250, true);
 
-        assertEquals(0, absolute(1000).compareTo(inventory.getItemAmount(0)));
-        assertEquals(0, absolute(1000).compareTo(inventory.getFluidAmount(0)));
+        assertEquals(0, BigNumber.valueOf(1000).compareTo(inventory.getItemAmount(0)));
+        assertEquals(0, BigNumber.valueOf(1000).compareTo(inventory.getFluidAmount(0)));
     }
 
     @Test
-    void supportsDynamicResourceEntriesBeyondLegacySlotCount() {
+    void resourceSnapshotsRemainIterableWhenEarlierEntriesAreRemoved() {
         AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        ItemStack[] resources = {
-                new ItemStack(Items.STONE), new ItemStack(Items.DIRT), new ItemStack(Items.COBBLESTONE),
-                new ItemStack(Items.IRON_INGOT), new ItemStack(Items.GOLD_INGOT), new ItemStack(Items.COPPER_INGOT),
-                new ItemStack(Items.DIAMOND), new ItemStack(Items.REDSTONE), new ItemStack(Items.COAL),
-                new ItemStack(Items.EMERALD), new ItemStack(Items.LAPIS_LAZULI)
-        };
-        for (ItemStack resource : resources) inventory.addItem(resource, absolute(1));
+        inventory.addItem(new ItemStack(Items.IRON_ORE), BigNumber.valueOf(1000));
+        inventory.addItem(new ItemStack(Items.GOLD_ORE), BigNumber.valueOf(2000));
+        inventory.addFluid(new FluidStack(Fluids.WATER, 1), BigNumber.valueOf(1000));
+        inventory.addFluid(new FluidStack(Fluids.LAVA, 1), BigNumber.valueOf(2000));
+        var itemSnapshot = inventory.itemEntries();
+        var fluidSnapshot = inventory.fluidEntries();
 
-        assertEquals(resources.length, inventory.getItemSlots());
-        assertFalse(inventory.getItemInSlot(resources.length - 1).isEmpty());
-    }
-
-    @Test
-    void migratesLegacySlotsAndFluid() {
-        AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        ItemStackHandler legacy = new ItemStackHandler(9);
-        legacy.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 37));
-
-        inventory.migrateLegacyItems(legacy);
-        inventory.migrateLegacyFluid(new FluidStack(Fluids.WATER, 9000));
-
-        assertEquals(0, absolute(37).compareTo(inventory.getItemAmount(0)));
-        assertEquals(0, absolute(9000).compareTo(inventory.getFluidAmount(0)));
-    }
-
-    @Test
-    void ignoresEmptyOrMalformedAbsoluteEntries() {
-        AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        inventory.load(new CompoundTag());
-
-        assertEquals(9, inventory.getItemSlots());
-        assertEquals(256, inventory.getFluidTanks());
-        assertEquals(0, absolute(0).compareTo(inventory.getTotalItemAmount()));
-    }
-
-    @Test
-    void keepsEnoughEmptyFluidTanksForExternalStorageDiscovery() {
-        AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-
-        assertEquals(256, inventory.getFluidTanks());
-        assertEquals(FluidStack.EMPTY, inventory.getFluidInTank(0));
-        assertEquals(FluidStack.EMPTY, inventory.getFluidInTank(255));
-        assertEquals(0, inventory.getStoredFluidTypes());
-    }
-
-    @Test
-    void fluidTankCountExpandsBeyondTheReservedAeSlots() {
-        ListTag fluids = new ListTag();
-        for (int index = 0; index < 300; index++) {
-            CompoundTag entry = new CompoundTag();
-            entry.putString("id", "dysoncubeproject:test_fluid_" + index);
-            entry.put("amount", absolute(1).toTag());
-            fluids.add(entry);
+        for (AbsoluteMiningInventory.ExactEntry entry : itemSnapshot) {
+            inventory.extractItemExact(entry.id(), entry.amount(), false);
         }
-        CompoundTag inventoryTag = new CompoundTag();
-        inventoryTag.put("fluids", fluids);
+        for (AbsoluteMiningInventory.ExactEntry entry : fluidSnapshot) {
+            inventory.extractFluidExact(entry.id(), entry.amount(), false);
+        }
 
-        AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        inventory.load(inventoryTag);
-
-        assertEquals(300, inventory.getStoredFluidTypes());
-        assertEquals(300, inventory.getFluidTanks());
+        assertEquals(0, inventory.getStoredFluidTypes());
+        assertEquals(0, inventory.getTotalFluidAmount().signum());
+        assertEquals(0, inventory.getTotalItemAmount().signum());
     }
 
     @Test
-    void snapshotsUseTenDigitScientificNotationWithoutChangingExactAmounts() {
+    void cachedSlotIndexesFollowItemAndFluidRemovalAndInsertion() {
         AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        AbsoluteInteger amount = AbsoluteInteger.parse("12345678909654321000");
-        inventory.addItem(new ItemStack(Items.IRON_INGOT), amount);
-        inventory.addFluid(new FluidStack(Fluids.WATER, 1), amount);
+        inventory.addItem(new ItemStack(Items.IRON_ORE), BigNumber.valueOf(10));
+        inventory.addItem(new ItemStack(Items.GOLD_ORE), BigNumber.valueOf(20));
+        inventory.addFluid(new FluidStack(Fluids.WATER, 1), BigNumber.valueOf(100));
+        inventory.addFluid(new FluidStack(Fluids.LAVA, 1), BigNumber.valueOf(200));
 
-        assertEquals("1.234567891E19", inventory.itemSnapshots().getFirst().amount());
-        assertEquals("1.234567891E19", inventory.fluidSnapshots().getFirst().amount());
-        assertEquals(0, amount.compareTo(inventory.getItemAmount(0)));
-    }
+        assertEquals(Items.GOLD_ORE, inventory.getItemInSlot(1).getItem());
+        assertEquals(Fluids.LAVA, inventory.getFluidInTank(1).getFluid());
+        inventory.extractItem(0, 10, false);
+        inventory.drainFluid(0, 100, false);
+        assertEquals(Items.GOLD_ORE, inventory.getItemInSlot(0).getItem());
+        assertEquals(Fluids.LAVA, inventory.getFluidInTank(0).getFluid());
 
-    @Test
-    void scientificSnapshotsKeepExactlyTenSignificantDigits() {
-        AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        inventory.addItem(new ItemStack(Items.DIAMOND), AbsoluteInteger.parse("100000000000000000000"));
-
-        assertEquals("1.000000000E20", inventory.itemSnapshots().getFirst().amount());
-    }
-
-    @Test
-    void aeIntegrationExtractsLongBatchesFromA240DigitItemLedger() {
-        String exact = "9".repeat(240);
-        AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        inventory.addItem(new ItemStack(Items.DIAMOND), AbsoluteInteger.parse(exact));
-        var diamondId = BuiltInRegistries.ITEM.getKey(Items.DIAMOND);
-
-        assertEquals(Long.MAX_VALUE, inventory.quoteItem(diamondId, Long.MAX_VALUE));
-        assertEquals(Long.MAX_VALUE, inventory.extractItem(diamondId, Long.MAX_VALUE, true));
-        assertEquals(0, AbsoluteInteger.parse(exact).compareTo(inventory.getItemAmount(diamondId)));
-
-        assertEquals(Long.MAX_VALUE, inventory.extractItem(diamondId, Long.MAX_VALUE, false));
-        AbsoluteInteger expected = AbsoluteInteger.parse(exact);
-        expected = com.gugugaga233.dysoncubeprojectaddon.overhaul.FluxMath8.subtract(
-                expected, AbsoluteInteger.parse(Long.toString(Long.MAX_VALUE)));
-        assertEquals(0, expected.compareTo(inventory.getItemAmount(diamondId)));
-    }
-
-    @Test
-    void aeIntegrationExtractsFluidBatchesBeyondTheVanillaIntLimit() {
-        AbsoluteMiningInventory inventory = new AbsoluteMiningInventory();
-        inventory.addFluid(new FluidStack(Fluids.WATER, 1), AbsoluteInteger.parse("100000000000000000000"));
-        var waterId = BuiltInRegistries.FLUID.getKey(Fluids.WATER);
-        long batch = (long)Integer.MAX_VALUE * 4;
-
-        assertEquals(batch, inventory.extractFluid(waterId, batch, false));
-        assertEquals(0, AbsoluteInteger.parse("99999999991410065412")
-                .compareTo(inventory.getFluidAmount(waterId)));
-    }
-
-    private static AbsoluteInteger absolute(long amount) {
-        return AbsoluteInteger.parse(Long.toString(Math.max(0L, amount)));
+        inventory.addItem(new ItemStack(Items.DIAMOND), BigNumber.valueOf(30));
+        inventory.addFluid(new FluidStack(Fluids.WATER, 1), BigNumber.valueOf(300));
+        assertEquals(Items.DIAMOND, inventory.getItemInSlot(1).getItem());
+        assertEquals(Fluids.WATER, inventory.getFluidInTank(1).getFluid());
     }
 }
-

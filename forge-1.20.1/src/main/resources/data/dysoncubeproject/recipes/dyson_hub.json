@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BRB",
+    "ENE",
+    "BRB"
+  ],
+  "key": {
+    "B": {
+      "item": "dysoncubeproject:beam_package"
+    },
+    "R": {
+      "item": "dysoncubeproject:ray_receiver_controller"
+    },
+    "E": {
+      "item": "dysoncubeproject:em_railejector_controller"
+    },
+    "N": {
+      "item": "minecraft:nether_star"
+    }
+  },
+  "result": {
+    "item": "dysoncubeproject:dyson_hub",
+    "count": 1
+  }
+}

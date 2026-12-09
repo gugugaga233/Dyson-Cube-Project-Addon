@@ -1,0 +1,10 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "ae2"
+    }
+  ],
+  "type": "dysoncubeproject_addon:dyson_exact_fluid_storage_cell",
+  "category": "misc"
+}

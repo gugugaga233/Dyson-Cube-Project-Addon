@@ -1,0 +1,30 @@
+{
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "dysoncubeproject:beam"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "minecraft:iron_bars"
+    },
+    "I": {
+      "tag": "forge:storage_blocks/iron"
+    },
+    "N": {
+      "tag": "forge:nuggets/iron"
+    }
+  },
+  "pattern": [
+    "NIN",
+    "BIB",
+    "NIN"
+  ],
+  "result": {
+    "count": 2,
+    "item": "dysoncubeproject:beam"
+  }
+}

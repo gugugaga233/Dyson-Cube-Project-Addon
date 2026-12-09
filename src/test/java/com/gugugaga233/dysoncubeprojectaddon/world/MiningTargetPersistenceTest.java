@@ -3,9 +3,11 @@ package com.gugugaga233.dysoncubeprojectaddon.world;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.MiningTargetData;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.MiningStarTier;
@@ -92,9 +94,9 @@ class MiningTargetPersistenceTest {
         MiningTargetData target = new MiningTargetData(
                 PlanetType.ROGUE, 12345L, new BigDecimal("4.3"), new BigDecimal("4.3"), false);
 
-        assertEquals(new BigDecimal("4.0"), target.consumeMass(new BigDecimal("4.0")));
-        assertEquals(new BigDecimal("0.3"), target.remainingMassKg());
-        assertEquals(new BigDecimal("0.3"), target.discardRemainingMass());
+        assertEquals(0, new BigDecimal("4.0").compareTo(target.consumeMass(new BigDecimal("4.0"))));
+        assertEquals(0, new BigDecimal("0.3").compareTo(target.remainingMassKg()));
+        assertEquals(0, new BigDecimal("0.3").compareTo(target.discardRemainingMass()));
         assertEquals(BigDecimal.ZERO, target.remainingMassKg());
         assertTrue(target.depleted());
     }
@@ -123,21 +125,25 @@ class MiningTargetPersistenceTest {
     }
 
     @Test
-    void hugeSubtractedMassUsesExactBinaryNbtInsteadOfOversizedUtf() {
-        MiningTargetData target = new MiningTargetData(
-                PlanetType.ROGUE, MiningStarTier.STAR_END, 12345L,
-                new BigDecimal("3.4E100000"), new BigDecimal("3.4E100000"), false);
-        target.consumeMass(BigDecimal.ONE);
+    void hugeMassAndConsumptionRoundTripWithoutExpandingDecimalDigits() {
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+            for (String exponent : new String[] {"10000", "100000", "1000000"}) {
+                BigDecimal mass = new BigDecimal("3.4E" + exponent);
+                MiningTargetData target = new MiningTargetData(
+                        PlanetType.ROGUE, MiningStarTier.STAR_END, 12345L, mass, mass, false);
+                target.consumeMass(BigDecimal.ONE);
 
-        net.minecraft.nbt.CompoundTag tag = target.save();
-        MiningTargetData restored = MiningTargetData.load(tag);
+                net.minecraft.nbt.CompoundTag tag = target.save();
+                MiningTargetData restored = MiningTargetData.load(tag);
 
-        assertTrue(tag.contains("initialMassKgExact", net.minecraft.nbt.Tag.TAG_COMPOUND));
-        assertTrue(tag.contains("remainingMassKgExact", net.minecraft.nbt.Tag.TAG_COMPOUND));
-        assertTrue(!tag.contains("initialMassKg"));
-        assertTrue(!tag.contains("remainingMassKg"));
-        assertEquals(target.initialMassKg(), restored.initialMassKg());
-        assertEquals(target.remainingMassKg(), restored.remainingMassKg());
+                assertTrue(tag.contains("initialMassMilliKgBigNumber", net.minecraft.nbt.Tag.TAG_COMPOUND));
+                assertTrue(tag.contains("remainingMassMilliKgBigNumber", net.minecraft.nbt.Tag.TAG_COMPOUND));
+                assertTrue(!tag.contains("initialMassKg"));
+                assertTrue(!tag.contains("remainingMassKg"));
+                assertEquals(0, target.initialMass().compareTo(restored.initialMass()));
+                assertEquals(0, target.remainingMass().compareTo(restored.remainingMass()));
+            }
+        });
     }
 
     @Test

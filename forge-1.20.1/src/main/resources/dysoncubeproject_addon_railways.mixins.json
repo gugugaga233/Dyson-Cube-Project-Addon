@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.gugugaga233.dysoncubeprojectaddon.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "client.RailwaysPhantomSpriteManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

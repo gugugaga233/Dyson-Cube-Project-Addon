@@ -1,0 +1,15 @@
+{
+  "values": [
+    "dysoncubeproject:dyson_hub",
+    "dysoncubeproject:black_hole_amplifier",
+    "dysoncubeproject:cosmic_mining_hub",
+    "dysoncubeproject:laser_energy_input_port",
+    "dysoncubeproject:bignumber_energy_output_port",
+    "dysoncubeproject:mining_item_output_port",
+    "dysoncubeproject:mining_fluid_output_port",
+    "dysoncubeproject:ore_processing_hub",
+    "dysoncubeproject:biological_catch_hub",
+    "dysoncubeproject:biological_processing_hub",
+    "dysoncubeproject:biological_joint_controller"
+  ]
+}

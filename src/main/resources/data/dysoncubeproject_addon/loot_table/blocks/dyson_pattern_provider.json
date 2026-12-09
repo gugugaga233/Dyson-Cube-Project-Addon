@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:block",
+  "pools": [{
+    "rolls": 1,
+    "entries": [{"type": "minecraft:item", "name": "dysoncubeproject_addon:dyson_pattern_provider"}],
+    "conditions": [{"condition": "minecraft:survives_explosion"}]
+  }]
+}

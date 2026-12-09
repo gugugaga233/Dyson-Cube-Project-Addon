@@ -5,6 +5,7 @@ import com.gugugaga233.dysoncubeprojectaddon.DCPAttachments;
 import com.gugugaga233.dysoncubeprojectaddon.DCPContent;
 import com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration;
 import com.gugugaga233.dysoncubeprojectaddon.item.CompressedItem;
+import com.gugugaga233.dysoncubeprojectaddon.recipe.CompressionPatternTarget;
 import com.mojang.serialization.MapCodec;
 import java.math.BigInteger;
 import net.minecraft.core.HolderLookup;
@@ -95,7 +96,7 @@ public final class AE2CompressionPatternRecipe extends CustomRecipe {
 
     private static ItemStack createPattern(ItemStack target) {
         ItemStack pattern = new ItemStack(AE2Integration.COMPRESSION_PATTERN.get());
-        pattern.set(DCPAttachments.AE2_COMPRESSION_TARGET.get(), target.copyWithCount(1));
+        pattern.set(DCPAttachments.AE2_COMPRESSION_TARGET.get(), new CompressionPatternTarget(target));
         return pattern;
     }
 

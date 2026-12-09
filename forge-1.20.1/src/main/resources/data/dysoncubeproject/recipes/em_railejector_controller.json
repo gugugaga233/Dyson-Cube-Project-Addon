@@ -1,0 +1,36 @@
+{
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "dysoncubeproject:em_railejector_controller"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "dysoncubeproject:beam"
+    },
+    "C": {
+      "tag": "forge:storage_blocks/copper"
+    },
+    "D": {
+      "tag": "forge:gems/diamond"
+    },
+    "R": {
+      "tag": "forge:dusts/redstone"
+    },
+    "S": {
+      "item": "minecraft:smooth_stone_slab"
+    }
+  },
+  "pattern": [
+    "DRB",
+    "RCB",
+    "SSS"
+  ],
+  "result": {
+    "count": 1,
+    "item": "dysoncubeproject:em_railejector_controller"
+  }
+}

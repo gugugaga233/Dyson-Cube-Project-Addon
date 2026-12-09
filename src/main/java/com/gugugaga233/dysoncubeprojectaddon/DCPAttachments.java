@@ -4,7 +4,10 @@ import com.google.common.base.Suppliers;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import com.gugugaga233.dysoncubeprojectaddon.overhaul.FluxMath8;
+import com.gugugaga233.dysoncubeprojectaddon.recipe.CompressionPatternTarget;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.math.BigInteger;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -14,7 +17,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
@@ -22,6 +25,9 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 public class DCPAttachments {
+    static final int MAX_CELL_NETWORK_BYTES = 32 * 1024;
+    private static final int MAX_CELL_SUMMARY_DISPLAY_CHARS = 256;
+
     private static final Codec<BigInteger> COMPRESSION_LEVEL_CODEC =
             Codec.either(Codec.STRING, Codec.INT).comapFlatMap(
                     value -> value.map(DCPAttachments::parseLevel,
@@ -37,7 +43,8 @@ public class DCPAttachments {
 
     private static final StreamCodec<RegistryFriendlyByteBuf, CompoundTag> COMPOUND_TAG_STREAM_CODEC =
             ByteBufCodecs.COMPOUND_TAG.cast();
-    private static final StreamCodec<RegistryFriendlyByteBuf, CompoundTag> DYSON_CELL_STREAM_CODEC =
+    static final Codec<CompoundTag> DYSON_CELL_CONTENTS_CODEC = CompoundTag.CODEC;
+    static final StreamCodec<RegistryFriendlyByteBuf, CompoundTag> DYSON_CELL_STREAM_CODEC =
             StreamCodec.of(
                     (buffer, contents) -> COMPOUND_TAG_STREAM_CODEC.encode(
                             buffer, networkCellContents(contents)),
@@ -61,50 +68,59 @@ public class DCPAttachments {
                             .networkSynchronized(COMPRESSION_LEVEL_STREAM_CODEC));
 
     /** Exact compressed stack used to define an optional AE2 compression pattern. */
-    public static final Supplier<DataComponentType<ItemStack>> AE2_COMPRESSION_TARGET =
-            register("ae2_compression_target", () -> ItemStack.EMPTY,
-                    builder -> builder.persistent(ItemStack.CODEC)
-                            .networkSynchronized(ItemStack.STREAM_CODEC));
+    public static final Supplier<DataComponentType<CompressionPatternTarget>> AE2_COMPRESSION_TARGET =
+            register("ae2_compression_target", CompressionPatternTarget::empty,
+                    builder -> builder.persistent(CompressionPatternTarget.CODEC)
+                            .networkSynchronized(CompressionPatternTarget.STREAM_CODEC));
 
     /** Opaque exact-count storage used only by the optional AE2 integration. */
     public static final Supplier<DataComponentType<CompoundTag>> DYSON_AE_CELL_CONTENTS =
             register("dyson_ae_cell_contents", CompoundTag::new,
-                    builder -> builder.persistent(CompoundTag.CODEC.xmap(
-                            DCPAttachments::compactCellContents,
-                            value -> value == null ? new CompoundTag() : value))
+                    builder -> builder.persistent(DYSON_CELL_CONTENTS_CODEC)
                             .networkSynchronized(DYSON_CELL_STREAM_CODEC));
 
-    /** Migrates old Flux layer tags before an item stack can be put in a chunk packet. */
-    private static CompoundTag compactCellContents(CompoundTag contents) {
-        if (contents == null || contents.getBoolean("networkSummary")) return contents;
-        ListTag source = contents.getList("entries", Tag.TAG_COMPOUND);
-        if (source.isEmpty()) return contents;
-
-        CompoundTag compact = contents.copy();
-        ListTag entries = new ListTag();
-        for (int index = 0; index < source.size(); index++) {
-            CompoundTag entry = source.getCompound(index).copy();
-            if (entry.contains("amount", Tag.TAG_COMPOUND)) {
-                entry.put("amount", FluxMath8.toCompactTag(
-                        FluxMath8.fromCompactTag(entry.getCompound("amount"))));
-            }
-            entries.add(entry);
-        }
-        compact.put("entries", entries);
-        return compact;
-    }
-
     static CompoundTag networkCellContents(CompoundTag contents) {
+        if (!requiresCellNetworkSummary(contents)) return contents.copy();
         CompoundTag summary = new CompoundTag();
         int typeCount = contents.contains("typeCount")
                 ? contents.getInt("typeCount")
                 : contents.getList("entries", Tag.TAG_COMPOUND).size();
         String totalDisplay = contents.getString("totalDisplay");
         if (totalDisplay.isEmpty()) totalDisplay = typeCount == 0 ? "0" : "?";
+        if (totalDisplay.length() > MAX_CELL_SUMMARY_DISPLAY_CHARS) totalDisplay = "?";
         summary.putInt("typeCount", typeCount);
         summary.putString("totalDisplay", totalDisplay);
         summary.putBoolean("networkSummary", true);
         return summary;
+    }
+
+    public static boolean requiresCellNetworkSummary(CompoundTag contents) {
+        if (contents.getBoolean("networkSummary")) return true;
+        try {
+            NbtIo.writeUnnamedTag(contents, new DataOutputStream(new OutputStream() {
+                private int written;
+
+                @Override
+                public void write(int value) throws IOException {
+                    reserve(1);
+                }
+
+                @Override
+                public void write(byte[] values, int offset, int length) throws IOException {
+                    reserve(length);
+                }
+
+                private void reserve(int length) throws IOException {
+                    if (length > MAX_CELL_NETWORK_BYTES - written) {
+                        throw new IOException("Dyson cell exceeds the network content budget");
+                    }
+                    written += length;
+                }
+            }));
+            return false;
+        } catch (IOException exception) {
+            return true;
+        }
     }
 
     private static DataResult<BigInteger> parseLevel(String value) {

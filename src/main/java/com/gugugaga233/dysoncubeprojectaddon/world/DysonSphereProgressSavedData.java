@@ -12,8 +12,11 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.OreProcessingEnergyTransactions;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.OreProcessingInputTransactions;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import sonar.fluxnetworks.api.energy.AbsoluteInteger;
@@ -72,6 +75,15 @@ extends SavedData {
                 ),
                 ID
         );
+    }
+
+    public static DysonSphereProgressSavedData getExisting(Level level) {
+        if (level == null || level.getServer() == null) return null;
+        ServerLevel overworld = level.getServer().getLevel(Level.OVERWORLD);
+        if (overworld == null) return null;
+        return overworld.getDataStorage().get(
+                new SavedData.Factory<>(DysonSphereProgressSavedData::new,
+                        (compoundTag, provider) -> DysonSphereProgressSavedData.load(provider, compoundTag)), ID);
     }
 
     /** 供其他维度直接获取 Overworld 存档的便捷方法 */
@@ -182,17 +194,32 @@ extends SavedData {
         cachedClientSyncTags.clear();
     }
 
+    public boolean resetLastConsumedEnergy() {
+        boolean changed = false;
+        for (DysonSphereStructure sphere : spheres.values()) {
+            changed |= sphere.resetLastConsumedEnergy();
+        }
+        if (changed) setDirty();
+        return changed;
+    }
+
     private CompoundTag saveData(CompoundTag compoundTag, HolderLookup.Provider provider,
                                  boolean includeMiningTargets, String sphereId) {
         // 原模组字段
         CompoundTag spheresTag = new CompoundTag();
         if (sphereId == null) {
             for (String key : this.spheres.keySet()) {
-                spheresTag.put(key, this.spheres.get(key).serializeNBT(provider));
+                CompoundTag saved = this.spheres.get(key).serializeNBT(provider);
+                if (!includeMiningTargets) saved.remove(OreProcessingEnergyTransactions.NBT_KEY);
+                spheresTag.put(key, saved);
             }
         } else {
             DysonSphereStructure sphere = this.spheres.get(sphereId);
-            if (sphere != null) spheresTag.put(sphereId, sphere.serializeNBT(provider));
+            if (sphere != null) {
+                CompoundTag saved = sphere.serializeNBT(provider);
+                if (!includeMiningTargets) saved.remove(OreProcessingEnergyTransactions.NBT_KEY);
+                spheresTag.put(sphereId, saved);
+            }
         }
         CompoundTag subscribedTag = new CompoundTag();
         for (String key : this.subscribedPlayers.keySet()) {
@@ -237,6 +264,7 @@ extends SavedData {
     // ====== Getter/Setter ======
 
     public HashMap<String, DysonSphereStructure> getSpheres() { return this.spheres; }
+    public List<String> getSphereIds() { return this.spheres.keySet().stream().sorted().toList(); }
     public HashMap<String, String> getSubscribedPlayers() { return this.subscribedPlayers; }
     public HashMap<String, String> getActiveSyncSubscribers() { return this.activeSyncSubscribers; }
     public String getSubscribedFor(String playerUUID) { return this.subscribedPlayers.getOrDefault(playerUUID, playerUUID); }
@@ -258,6 +286,18 @@ extends SavedData {
         return total;
     }
 
+    public String resolveSphereId(String configuredSphereId) {
+        if (configuredSphereId != null && this.spheres.containsKey(configuredSphereId)) {
+            return configuredSphereId;
+        }
+        return getSphereIds().stream().findFirst().orElse("");
+    }
+
+    public BigNumber getStoredEnergy(String sphereId) {
+        DysonSphereStructure sphere = sphereId == null ? null : this.spheres.get(sphereId);
+        return sphere == null ? new BigNumber(0) : sphere.getStoredEnergy();
+    }
+
     /** Extracts from the shared cache without creating a second energy balance. */
     public BigNumber extractStoredEnergy(BigNumber maximum, boolean simulate) {
         if (maximum == null || maximum.signum() <= 0) return new BigNumber(0);
@@ -273,6 +313,41 @@ extends SavedData {
         }
         if (!simulate && !extractedTotal.isEmpty()) setDirty();
         return extractedTotal;
+    }
+
+    public BigNumber extractStoredEnergy(String sphereId, BigNumber maximum, boolean simulate) {
+        if (sphereId == null || maximum == null || maximum.signum() <= 0) return new BigNumber(0);
+        DysonSphereStructure sphere = this.spheres.get(sphereId);
+        if (sphere == null) return new BigNumber(0);
+        BigNumber extracted = sphere.extractEnergy(maximum, simulate);
+        if (!simulate && extracted != null && !extracted.isEmpty()) setDirty();
+        return extracted == null ? new BigNumber(0) : extracted;
+    }
+
+    public UUID processingEnergyAccountId(String sphereId) {
+        DysonSphereStructure sphere = spheres.get(sphereId);
+        return sphere == null ? null : sphere.processingEnergyAccountId();
+    }
+
+    public OreProcessingInputTransactions.Receipt processingEnergyReceipt(
+            String sphereId, UUID accountId, UUID transactionId) {
+        DysonSphereStructure sphere = spheres.get(sphereId);
+        return sphere == null ? null : sphere.processingEnergyReceipt(accountId, transactionId);
+    }
+
+    public boolean retainProcessingEnergy(String sphereId, UUID accountId, UUID transactionId, boolean protect) {
+        DysonSphereStructure sphere = spheres.get(sphereId);
+        if (sphere == null || !sphere.retainProcessingEnergy(accountId, transactionId, protect)) return false;
+        setDirty();
+        return true;
+    }
+
+    public boolean applyProcessingEnergy(String sphereId, UUID accountId, UUID transactionId, BigNumber amount,
+                                         OreProcessingInputTransactions.Action action) {
+        DysonSphereStructure sphere = spheres.get(sphereId);
+        if (sphere == null || !sphere.applyProcessingEnergy(accountId, transactionId, amount, action)) return false;
+        setDirty();
+        return true;
     }
 
     // 魔改新增

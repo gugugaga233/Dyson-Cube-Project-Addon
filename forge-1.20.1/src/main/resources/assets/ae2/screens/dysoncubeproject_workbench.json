@@ -1,0 +1,7 @@
+{
+  "includes": ["common/common.json"],
+  "generatedBackground": {
+    "width": 320,
+    "height": 246
+  }
+}

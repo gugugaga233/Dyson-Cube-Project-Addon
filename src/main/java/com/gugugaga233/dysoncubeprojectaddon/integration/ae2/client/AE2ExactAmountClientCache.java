@@ -1,8 +1,7 @@
 package com.gugugaga233.dysoncubeprojectaddon.integration.ae2.client;
 
-import appeng.api.stacks.AEFluidKey;
-import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import com.gugugaga233.dysoncubeprojectaddon.integration.ae2.DysonStorageKeyResolver;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
@@ -29,6 +28,7 @@ public final class AE2ExactAmountClientCache {
     }
 
     public static ExactAmount get(int containerId, AEKey key) {
+        if (key == null) return null;
         Map<String, ExactAmount> amounts = MENUS.get(containerId);
         return amounts == null ? null : amounts.get(key(key));
     }
@@ -38,9 +38,7 @@ public final class AE2ExactAmountClientCache {
     }
 
     private static String key(AEKey key) {
-        if (key instanceof AEItemKey itemKey) return "item:" + itemKey.getId();
-        if (key instanceof AEFluidKey fluidKey) return "fluid:" + fluidKey.getId();
-        return "";
+        return DysonStorageKeyResolver.amountKey(key);
     }
 
     public record ExactAmount(String exact, String compact, String storage) {

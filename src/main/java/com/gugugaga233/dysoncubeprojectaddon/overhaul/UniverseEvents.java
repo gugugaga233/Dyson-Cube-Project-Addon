@@ -78,8 +78,8 @@ public final class UniverseEvents {
     }
 
     /**
-     * 寰宇之心覆盖完成通知（V5.3）
-     * 当覆盖进度达到 100% 时，向所有玩家广播消息并发送规则选择界面。
+     * 寰宇之心覆盖完成通知（V5.3）。
+     * 当覆盖进度达到 100% 时，提示玩家打开中枢并手动结算奖励。
      */
     public static void notifyCosmicHeartComplete(net.minecraft.server.level.ServerPlayer player) {
         Component msg = Component.translatable("message.dysoncubeproject.cosmic_heart_complete")

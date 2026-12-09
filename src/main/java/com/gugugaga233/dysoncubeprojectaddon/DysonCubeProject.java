@@ -62,16 +62,20 @@ import com.gugugaga233.dysoncubeprojectaddon.network.ClientUnsubscribeSphereMess
 import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundCosmicHeartFeedPacket;
 import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundCosmicHeartRewardPacket;
 import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundOpenDysonHubPacket;
-import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundOpenCosmicMiningHubPacket;
+import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundCosmicMiningHubSnapshotPartPacket;
 import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundAE2ExactAmountsPacket;
 import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundPrimordialQiChoicePacket;
 import com.gugugaga233.dysoncubeprojectaddon.network.DysonSphereSyncMessage;
 import com.gugugaga233.dysoncubeprojectaddon.network.ServerboundCosmicHeartFeedPacket;
 import com.gugugaga233.dysoncubeprojectaddon.network.ServerboundCosmicHeartRewardPacket;
+import com.gugugaga233.dysoncubeprojectaddon.network.ServerboundOpenCosmicHeartRewardPacket;
 import com.gugugaga233.dysoncubeprojectaddon.network.ServerboundPrimordialQiChoicePacket;
 import com.gugugaga233.dysoncubeprojectaddon.network.ServerboundCosmicMiningHubPacket;
+import com.gugugaga233.dysoncubeprojectaddon.network.ServerboundDysonHubPacket;
 import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundOpenOreProcessingHubPacket;
 import com.gugugaga233.dysoncubeprojectaddon.network.ServerboundOreProcessingHubPacket;
+import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundOpenBiologicalHubPacket;
+import com.gugugaga233.dysoncubeprojectaddon.network.ServerboundBiologicalHubPacket;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.OverhaulContent;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.DysonHubBlockEntity;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.CosmicMiningHubBlockEntity;
@@ -80,6 +84,13 @@ import com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.BigNumberEner
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.MiningFluidOutputPortBlockEntity;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.MiningItemOutputPortBlockEntity;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.OreProcessingHubBlockEntity;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.PlanetaryResource;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.PlanetDefinition;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.PlanetDefinitionRegistry;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.gugugaga233.dysoncubeprojectaddon.util.StructureNumberParser;
 import com.gugugaga233.dysoncubeprojectaddon.world.DysonSphereProgressSavedData;
 import com.gugugaga233.dysoncubeprojectaddon.world.DysonSphereStructure;
 import com.hrznstudio.titanium.event.handler.EventManager;
@@ -95,8 +106,12 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.logging.LogUtils;
-import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -132,7 +147,10 @@ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
+import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import org.slf4j.Logger;
 import sonar.fluxnetworks.api.FluxCapabilities;
 import sonar.fluxnetworks.api.energy.BigNumber;
@@ -157,6 +175,35 @@ extends ModuleController {
         super(modContainer);
         modContainer.registerConfig(ModConfig.Type.COMMON, DCPConfig.SPEC,
                 "dysoncubeproject-addon-common.toml");
+        com.gugugaga233.dysoncubeprojectaddon.overhaul.biology.BiologicalLootMatrices.configure(
+                net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get());
+        modEventBus.addListener((net.neoforged.fml.event.config.ModConfigEvent event) -> {
+            if (event.getConfig().getSpec() == DCPConfig.SPEC) {
+                PlanetaryResource.invalidateRuntimeCaches();
+                com.gugugaga233.dysoncubeprojectaddon.overhaul.StarDefinitionRegistry.invalidate();
+            }
+        });
+        modEventBus.addListener((net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent event) ->
+                event.enqueueWork(com.gugugaga233.dysoncubeprojectaddon.overhaul.mining
+                        .PlanetaryResourceConfigReload::registerOptionalListeners));
+        EventManager.forge(TagsUpdatedEvent.class).process(event -> {
+            if (event.shouldUpdateStaticData()) {
+                PlanetaryResource.invalidateRuntimeCaches();
+                com.gugugaga233.dysoncubeprojectaddon.overhaul.biology.BiologicalCatalog.invalidate();
+            }
+        }).subscribe();
+        EventManager.forge(AddReloadListenerEvent.class).process(event -> {
+            com.gugugaga233.dysoncubeprojectaddon.overhaul.biology.BiologicalLootMatrices.register(event);
+            event.addListener((ResourceManagerReloadListener) resourceManager -> {
+                OreProcessingHubBlockEntity.invalidateRecipeCaches();
+                if (ModList.get().isLoaded("ae2")) {
+                    com.gugugaga233.dysoncubeprojectaddon.integration.ae2.planning.WorkbenchRecipeCatalog
+                            .invalidateCache();
+                    com.gugugaga233.dysoncubeprojectaddon.integration.ae2.DysonPatternProviderLogic
+                            .onRecipeReload();
+                }
+            });
+        }).subscribe();
         NETWORK.registerMessage("dyson_sphere_sync", DysonSphereSyncMessage.class);
         NETWORK.registerMessage("client_subscribe_sphere", ClientSubscribeSphereMessage.class);
         NETWORK.registerMessage("client_unsubscribe_sphere", ClientUnsubscribeSphereMessage.class);
@@ -165,13 +212,18 @@ extends ModuleController {
         NETWORK.registerMessage("serverbound_primordial_qi_choice", ServerboundPrimordialQiChoicePacket.class);
         NETWORK.registerMessage("clientbound_cosmic_heart_reward", ClientboundCosmicHeartRewardPacket.class);
         NETWORK.registerMessage("serverbound_cosmic_heart_reward", ServerboundCosmicHeartRewardPacket.class);
+        NETWORK.registerMessage("serverbound_open_cosmic_heart_reward", ServerboundOpenCosmicHeartRewardPacket.class);
         NETWORK.registerMessage("serverbound_cosmic_heart_feed", ServerboundCosmicHeartFeedPacket.class);
         NETWORK.registerMessage("clientbound_cosmic_heart_feed", ClientboundCosmicHeartFeedPacket.class);
         NETWORK.registerMessage("clientbound_open_dyson_hub", ClientboundOpenDysonHubPacket.class);
-        NETWORK.registerMessage("clientbound_open_cosmic_mining_hub", ClientboundOpenCosmicMiningHubPacket.class);
+        NETWORK.registerMessage("clientbound_cosmic_mining_hub_snapshot_part",
+                ClientboundCosmicMiningHubSnapshotPartPacket.class);
         NETWORK.registerMessage("serverbound_cosmic_mining_hub", ServerboundCosmicMiningHubPacket.class);
+        NETWORK.registerMessage("serverbound_dyson_hub", ServerboundDysonHubPacket.class);
         NETWORK.registerMessage("clientbound_open_ore_processing_hub", ClientboundOpenOreProcessingHubPacket.class);
         NETWORK.registerMessage("serverbound_ore_processing_hub", ServerboundOreProcessingHubPacket.class);
+        NETWORK.registerMessage("clientbound_open_biological_hub", ClientboundOpenBiologicalHubPacket.class);
+        NETWORK.registerMessage("serverbound_biological_hub", ServerboundBiologicalHubPacket.class);
         if (ModList.get().isLoaded("ae2")) {
             NETWORK.registerMessage("clientbound_ae2_exact_amounts", ClientboundAE2ExactAmountsPacket.class);
         }
@@ -182,6 +234,7 @@ extends ModuleController {
             ServerLevel serverLevel;
             Level patt0$temp = post.getLevel();
             if (patt0$temp instanceof ServerLevel && (serverLevel = (ServerLevel)patt0$temp).dimensionTypeRegistration().getRegisteredName().equals(BuiltinDimensionTypes.OVERWORLD.location().toString())) {
+                DCPPerformanceLogger.begin(serverLevel);
                 DysonSphereProgressSavedData data = DysonSphereProgressSavedData.get((Level)serverLevel);
                 if (post.getLevel().getGameTime() % 20L == 0L) {
                     // Persistent sphere selection is separate from runtime viewers. A closed UI
@@ -199,9 +252,11 @@ extends ModuleController {
                     for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
                         String viewedSphere = activeViewers.get(player.getStringUUID());
                         if (viewedSphere != null) {
-                            DysonSphereSyncMessage packet = packetsBySphere.computeIfAbsent(viewedSphere,
+                            String cacheKey = "*".equals(viewedSphere) ? "" : viewedSphere;
+                            DysonSphereSyncMessage packet = packetsBySphere.computeIfAbsent(cacheKey,
                                     sphereId -> new DysonSphereSyncMessage(data.getCachedClientSyncTag(
-                                            (HolderLookup.Provider)serverLevel.getServer().registryAccess(), sphereId)));
+                                            (HolderLookup.Provider)serverLevel.getServer().registryAccess(),
+                                            "".equals(sphereId) ? null : sphereId)));
                             NETWORK.sendTo((Message)packet, player);
                         }
                         com.gugugaga233.dysoncubeprojectaddon.world.DysonSphereStructure sphere =
@@ -209,6 +264,7 @@ extends ModuleController {
                         com.gugugaga233.dysoncubeprojectaddon.overhaul.PrimordialQiManager
                                 .remindPendingChoice(player, sphere);
                     }
+                    data.resetLastConsumedEnergy();
                 }
                 if (post.getLevel().getGameTime() % 5L == 0L) {
                     data.synchronizeCosmicHeartEffects();
@@ -222,47 +278,25 @@ extends ModuleController {
                         serverLevel.getServer().getPlayerList().getPlayers();
                 COSMIC_HEART_SELECTION_PROTECTION.keySet().removeIf(uuid ->
                         serverLevel.getServer().getPlayerList().getPlayer(uuid) == null);
-                if (data.isCosmicHeartComplete()
-                        && COSMIC_HEART_SELECTION_PROTECTION.isEmpty()) {
-                    data.getCosmicHeart().resetCompletionNotification();
-                }
                 if (data.isCosmicHeartComplete() && !onlinePlayers.isEmpty()) {
                     com.gugugaga233.dysoncubeprojectaddon.overhaul.CosmicHeart heart =
                             data.getCosmicHeart();
-                    sonar.fluxnetworks.api.energy.AbsoluteInteger[] autoRewards =
-                            heart.claimPlannedRewardBatch();
-                    sonar.fluxnetworks.api.energy.AbsoluteInteger autoRewardCount =
-                            new sonar.fluxnetworks.api.energy.AbsoluteInteger();
-                    for (sonar.fluxnetworks.api.energy.AbsoluteInteger count : autoRewards) {
-                        com.gugugaga233.dysoncubeprojectaddon.overhaul.FluxMath8
-                                .addInPlace(autoRewardCount, count);
-                    }
-                    if (!autoRewardCount.isZero()) {
-                        data.applyCosmicHeartRewardBatch(autoRewards);
-                        serverLevel.getServer().getPlayerList().broadcastSystemMessage(
-                                Component.translatable(
-                                        "message.dysoncubeproject.cosmic_heart.reward_auto_batch",
-                                        com.gugugaga233.dysoncubeprojectaddon.util.NumberUtils
-                                                .getScientificInteger(autoRewardCount),
-                                        heart.getPlannedRewardCountDisplay()), false);
-                    }
                     if (heart.isComplete()
                             && heart.checkAndNotifyComplete(onlinePlayers.getFirst())) {
-                        // The reward is global. One selector avoids locking every online player
-                        // into duplicate screens and leaving the other protections behind.
-                        ServerPlayer selector = onlinePlayers.getFirst();
-                        beginCosmicHeartSelection(selector);
-                        com.gugugaga233.dysoncubeprojectaddon.overhaul.UniverseEvents.notifyCosmicHeartComplete(selector);
-                        com.gugugaga233.dysoncubeprojectaddon.DysonCubeProject.NETWORK.sendTo(
-                                new com.gugugaga233.dysoncubeprojectaddon.network.ClientboundCosmicHeartRewardPacket(
-                                        heart.getAppliedRewardCounts(), heart.getBatchCountDisplay()), selector);
+                        com.gugugaga233.dysoncubeprojectaddon.overhaul.UniverseEvents
+                                .notifyCosmicHeartComplete(onlinePlayers.getFirst());
                     }
                 }
+                DCPPerformanceLogger.end(serverLevel, data.getSpheres().size());
             }
         }).subscribe();
         EventManager.mod(RegisterCapabilitiesEvent.class).process(event -> {
-            if (ModList.get().isLoaded("ae2")) {
+            if (isAE2IntegrationEnabled()) {
                 com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration.registerCapabilities(event);
+            }
+            if (ModList.get().isLoaded("ae2lt")) {
+                com.gugugaga233.dysoncubeprojectaddon.integration.ae2lt.AE2LightningOutputBridge.register(
+                        event, OverhaulContent.getBigNumberEnergyOutputPortBlock());
             }
             event.registerBlock(Capabilities.EnergyStorage.BLOCK, (level, blockPos, blockState, blockEntity, direction) -> {
                 if (blockEntity instanceof OriginalRayReceiverBridge receiver && direction == Direction.DOWN) {
@@ -350,6 +384,34 @@ extends ModuleController {
                             blockEntity instanceof OreProcessingHubBlockEntity hub
                                     ? hub.getOutputHandler() : null,
                     new Block[]{OverhaulContent.getOreProcessingHubBlock()});
+            event.registerBlock(Capabilities.ItemHandler.BLOCK,
+                    (level, blockPos, blockState, blockEntity, direction) ->
+                            blockEntity instanceof com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.BiologicalCatchHubBlockEntity hub
+                                    ? hub.getOutputHandler() : null,
+                    new Block[]{OverhaulContent.getBiologicalCatchHubBlock()});
+            event.registerBlock(Capabilities.ItemHandler.BLOCK,
+                    (level, blockPos, blockState, blockEntity, direction) ->
+                            blockEntity instanceof com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.BiologicalProcessingHubBlockEntity hub
+                                    ? hub.getItemHandler() : null,
+                    new Block[]{OverhaulContent.getBiologicalProcessingHubBlock()});
+            event.registerBlock(Capabilities.EnergyStorage.BLOCK,
+                    (level, blockPos, blockState, blockEntity, direction) ->
+                            blockEntity instanceof com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.BiologicalHubBlockEntity hub
+                                    ? hub.getForgeEnergyStorage() : null,
+                    new Block[]{OverhaulContent.getBiologicalCatchHubBlock(),
+                            OverhaulContent.getBiologicalProcessingHubBlock()});
+            event.registerBlock(FluxCapabilities.BIG_NUMBER_BLOCK,
+                    (level, blockPos, blockState, blockEntity, direction) ->
+                            blockEntity instanceof com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.BiologicalHubBlockEntity hub
+                                    ? hub.getBigEnergyStorage() : null,
+                    new Block[]{OverhaulContent.getBiologicalCatchHubBlock(),
+                            OverhaulContent.getBiologicalProcessingHubBlock()});
+            event.registerBlock(FluxCapabilities.BLOCK,
+                    (level, blockPos, blockState, blockEntity, direction) ->
+                            blockEntity instanceof com.gugugaga233.dysoncubeprojectaddon.overhaul.block.entity.BiologicalHubBlockEntity hub
+                                    ? hub.getFluxEnergyStorage() : null,
+                    new Block[]{OverhaulContent.getBiologicalCatchHubBlock(),
+                            OverhaulContent.getBiologicalProcessingHubBlock()});
         }).subscribe();
         EventManager.forge(RegisterCommandsEvent.class).process(event -> {
             CommandDispatcher dispatcher = event.getDispatcher();
@@ -441,6 +503,10 @@ extends ModuleController {
                                     .executes(ctx -> forceNextCosmicHeart(
                                             (CommandSourceStack)ctx.getSource(),
                                             StringArgumentType.getString(ctx, "sphereId"))))));
+            dispatcher.register(Commands.literal(MODID)
+                    .requires(source -> source.hasPermission(2))
+                    .then(Commands.literal("export_planetary_resources")
+                            .executes(ctx -> exportPlanetaryResources((CommandSourceStack) ctx.getSource()))));
             SuggestionProvider compressedItemSuggestions = (ctx, builder) ->
                     SharedSuggestionProvider.suggest(List.of(
                             "sail", "beam", "iron_block", "gold_block", "netherite_block"), builder);
@@ -470,7 +536,7 @@ extends ModuleController {
         }).subscribe();
         DCPAttachments.DR.register(modEventBus);
         com.gugugaga233.dysoncubeprojectaddon.recipe.ModRecipeSerializers.DR.register(modEventBus);
-        if (ModList.get().isLoaded("ae2")) {
+        if (isAE2IntegrationEnabled()) {
             com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration.register(modEventBus);
             if (dist == Dist.CLIENT) {
                 com.gugugaga233.dysoncubeprojectaddon.integration.ae2.client.AE2ClientIntegration.register(modEventBus);
@@ -479,6 +545,84 @@ extends ModuleController {
         // Add a few useful milestones without enumerating every compression level.
         modEventBus.addListener(this::addCompressionCreativeVariants);
         // 注意：方块实体类型通过手动创建（非 DeferredRegister），已在 OverhaulContent 中初始化
+    }
+
+    private static int exportPlanetaryResources(CommandSourceStack source) {
+        Path serverDirectory = source.getServer().getServerDirectory();
+        Path outputDirectory = serverDirectory.resolve("logs").resolve("dysoncubeproject");
+        String generatedAt = Instant.now().toString();
+        String timestamp = generatedAt.replace(':', '-').replace('.', '-');
+        Path outputFile = outputDirectory.resolve("planetary-resources-" + timestamp + ".json");
+        try {
+            Files.createDirectories(outputDirectory);
+            JsonObject report = new JsonObject();
+            report.addProperty("modVersion", ModList.get().getModContainerById(MODID)
+                    .map(container -> container.getModInfo().getVersion().toString()).orElse("unknown"));
+            report.addProperty("generatedAtUtc", generatedAt);
+            JsonObject configuration = new JsonObject();
+            configuration.add("oreOverrides", jsonStringArray(DCPConfig.miningOreOverrides()));
+            configuration.add("disabledOres", jsonStringArray(DCPConfig.miningDisabledOres()));
+            configuration.add("fluidOverrides", jsonStringArray(DCPConfig.miningFluidOverrides()));
+            configuration.add("fluidTags", jsonStringArray(DCPConfig.miningFluidTags()));
+            configuration.add("disabledFluids", jsonStringArray(DCPConfig.miningDisabledFluids()));
+            report.add("configuration", configuration);
+
+            List<PlanetDefinition> definitions = PlanetDefinitionRegistry.all();
+            PlanetaryResource.ResourceDiagnostics firstDiagnostics = definitions.isEmpty() ? null
+                    : PlanetaryResource.diagnostics(definitions.getFirst().id(),
+                            source.getLevel().registryAccess());
+            List<ResourceLocation> scannedResources = firstDiagnostics == null ? List.of()
+                    : firstDiagnostics.scannedWorldgenResources();
+            report.addProperty("scannedWorldgenResourceCount", scannedResources.size());
+            report.add("scannedWorldgenResources", jsonResourceArray(scannedResources));
+            report.add("unknownColorWorldgenResources", jsonResourceArray(firstDiagnostics == null
+                    ? List.of() : firstDiagnostics.unknownColorWorldgenResources()));
+            JsonObject planets = new JsonObject();
+            for (PlanetDefinition definition : PlanetDefinitionRegistry.all()) {
+                PlanetaryResource.ResourceDiagnostics diagnostics = PlanetaryResource.diagnostics(
+                        definition.id(), source.getLevel().registryAccess());
+                PlanetaryResource.ResourcePreview preview = diagnostics.finalPreview();
+                JsonObject planet = new JsonObject();
+                planet.addProperty("displayName", definition.displayName());
+                planet.addProperty("category", definition.category().name());
+                planet.addProperty("baseTemplate", definition.baseType().id());
+                planet.add("colorEligibleNaturalResourceIds",
+                        jsonResourceArray(diagnostics.colorEligibleNaturalResources()));
+                planet.addProperty("itemCount", preview.items().size());
+                planet.addProperty("itemListCharacters", preview.items().stream()
+                        .mapToLong(id -> id.toString().length() + 1L).sum()
+                        - (preview.items().isEmpty() ? 0L : 1L));
+                planet.add("itemIds", jsonResourceArray(preview.items()));
+                planet.addProperty("fluidCount", preview.fluids().size());
+                planet.addProperty("fluidListCharacters", preview.fluids().stream()
+                        .mapToLong(id -> id.toString().length() + 1L).sum()
+                        - (preview.fluids().isEmpty() ? 0L : 1L));
+                planet.add("fluidIds", jsonResourceArray(preview.fluids()));
+                planets.add(definition.id(), planet);
+            }
+            report.add("planets", planets);
+            String json = new GsonBuilder().setPrettyPrinting().create().toJson(report) + "\n";
+            Files.writeString(outputFile, json, StandardCharsets.UTF_8);
+            Path relativePath = serverDirectory.relativize(outputFile);
+            source.sendSuccess(() -> Component.literal("行星资源快照已导出: " + relativePath), false);
+            return 1;
+        } catch (IOException exception) {
+            LOGGER.error("Could not export planetary resource snapshot to {}", outputFile, exception);
+            source.sendFailure(Component.literal("导出失败；请检查服务器日志文件权限。"));
+            return 0;
+        }
+    }
+
+    private static JsonArray jsonStringArray(Iterable<? extends String> values) {
+        JsonArray array = new JsonArray();
+        values.forEach(array::add);
+        return array;
+    }
+
+    private static JsonArray jsonResourceArray(Iterable<ResourceLocation> values) {
+        JsonArray array = new JsonArray();
+        values.forEach(value -> array.add(value.toString()));
+        return array;
     }
 
     /** Keeps a modal reward screen from turning into an unavoidable death in multiplayer. */
@@ -499,7 +643,7 @@ extends ModuleController {
                 "dyson_cube_project_addon", DCPContent.TAB);
         DCPContent.Blocks.init();
         DCPContent.Items.init();
-        if (ModList.get().isLoaded("ae2")) {
+        if (isAE2IntegrationEnabled()) {
             initializeAE2Integration();
         }
         DCPContent.Sounds.init();
@@ -517,6 +661,15 @@ extends ModuleController {
         }
     }
 
+    public static boolean isAE2IntegrationEnabled() {
+        if (!ModList.get().isLoaded("ae2")) return false;
+        try {
+            return DCPConfig.AE_NETWORK_ENABLED.get();
+        } catch (IllegalStateException ignored) {
+            return true;
+        }
+    }
+
     public void addDataProvider(GatherDataEvent event) {
         super.addDataProvider(event);
         // Compression recipes are the five custom recipe JSON files in main resources.
@@ -527,9 +680,18 @@ extends ModuleController {
             return;
         }
 
-        if (ModList.get().isLoaded("ae2")) {
+        if (isAE2IntegrationEnabled()) {
             event.accept(com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration
                             .DYSON_AE_TERMINAL.get(),
+                    CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
+            event.accept(com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration
+                            .DYSON_PATTERN.get(),
+                    CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
+            event.accept(com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration
+                            .DYSON_PATTERN_PROVIDER_ITEM.get(),
+                    CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
+            event.accept(com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration
+                            .DYSON_PATTERN_ENCODING_TERMINAL.get(),
                     CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
             event.accept(com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration
                             .DYSON_STORAGE_CELL.get(),
@@ -538,9 +700,24 @@ extends ModuleController {
                             .DYSON_FLUID_STORAGE_CELL.get(),
                     CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
             event.accept(com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration
+                            .DYSON_EXACT_STORAGE_CELL.get(),
+                    CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
+            event.accept(com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration
+                            .DYSON_EXACT_FLUID_STORAGE_CELL.get(),
+                    CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
+            event.accept(com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration
                             .DYSON_IO_PORT_ITEM.get(),
                     CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
+            event.accept(com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration
+                            .DYSON_CRAFTING_UNIT_ITEM.get(),
+                    CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
+            event.accept(com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration
+                            .DYSON_PARALLEL_UNIT_ITEM.get(),
+                    CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
         }
+
+        event.accept(DCPContent.Items.DYSON_GUIDEBOOK.get(), CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
+        event.accept(DCPContent.Items.BIOLOGICAL_ASCENSION.get(), CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
 
         java.math.BigInteger[] milestones = {
                 java.math.BigInteger.TEN,
@@ -613,92 +790,13 @@ extends ModuleController {
     }
 
     static BigInteger parseCompressionLevel(String input) {
-        if (input == null || input.isBlank()) {
-            throw new IllegalArgumentException("level is required");
-        }
-        String value = input.strip();
-        if (value.startsWith("+")) {
-            value = value.substring(1);
-        }
-        if (value.isEmpty()) {
-            throw new IllegalArgumentException("level must be a positive decimal integer");
-        }
-        if (value.length() > 10_000) {
-            throw new IllegalArgumentException("level may contain at most 10000 digits");
-        }
-        for (int index = 0; index < value.length(); index++) {
-            char character = value.charAt(index);
-            if (character < '0' || character > '9') {
-                throw new IllegalArgumentException("level must be a positive decimal integer");
-            }
-        }
-        BigInteger level = new BigInteger(value);
-        if (level.signum() < 1) {
-            throw new IllegalArgumentException("level must be at least 1");
-        }
-        return level;
+        return StructureNumberParser.parseCompressionLevel(input);
     }
 
     static ParsedBigNumber parseStructureNumber(String input, boolean allowNegative) {
-        if (input == null || input.isBlank()) {
-            throw new IllegalArgumentException("value is required");
-        }
-
-        String value = input.strip();
-        boolean negative = value.startsWith("-");
-        if (negative || value.startsWith("+")) value = value.substring(1);
-        if (negative && !allowNegative) {
-            throw new IllegalArgumentException("negative values are not allowed here");
-        }
-        if (value.isEmpty()) throw new IllegalArgumentException("value is required");
-
-        int lowerExponentMarker = value.indexOf('e');
-        int upperExponentMarker = value.indexOf('E');
-        if (lowerExponentMarker != value.lastIndexOf('e')
-                || upperExponentMarker != value.lastIndexOf('E')
-                || lowerExponentMarker != -1 && upperExponentMarker != -1) {
-            throw new IllegalArgumentException("use one scientific-notation exponent");
-        }
-        int exponentMarker = Math.max(lowerExponentMarker, upperExponentMarker);
-
-        String coefficientText = exponentMarker < 0 ? value : value.substring(0, exponentMarker);
-        String exponentText = exponentMarker < 0 ? "0" : value.substring(exponentMarker + 1);
-        if (exponentText.startsWith("+")) exponentText = exponentText.substring(1);
-        if (exponentText.isEmpty() || exponentText.startsWith("-")) {
-            throw new IllegalArgumentException("the exponent must be a non-negative integer");
-        }
-        for (int index = 0; index < exponentText.length(); index++) {
-            if (!Character.isDigit(exponentText.charAt(index))) {
-                throw new IllegalArgumentException("the exponent must be a non-negative integer");
-            }
-        }
-
-        BigDecimal coefficient;
-        try {
-            coefficient = new BigDecimal(coefficientText).stripTrailingZeros();
-        } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("expected an integer or scientific notation such as 1e1000");
-        }
-        if (coefficient.signum() < 0) {
-            throw new IllegalArgumentException("put the sign before the complete value");
-        }
-        if (coefficient.scale() > 0 && decimalIntegerLessThan(exponentText, coefficient.scale())) {
-            throw new IllegalArgumentException("structure amounts must resolve to whole items");
-        }
-
-        BigNumber parsed = new BigNumber(coefficient);
-        parsed.addExponent(exponentText);
-        parsed.normalize();
-        return new ParsedBigNumber(parsed, negative && !parsed.isZero());
-    }
-
-    private static boolean decimalIntegerLessThan(String value, int comparison) {
-        int firstNonZero = 0;
-        while (firstNonZero < value.length() && value.charAt(firstNonZero) == '0') firstNonZero++;
-        String significant = firstNonZero == value.length() ? "0" : value.substring(firstNonZero);
-        String target = Integer.toString(comparison);
-        return significant.length() < target.length()
-                || significant.length() == target.length() && significant.compareTo(target) < 0;
+        StructureNumberParser.ParsedBigNumber parsed =
+                StructureNumberParser.parseStructureNumber(input, allowNegative);
+        return new ParsedBigNumber(parsed.value(), parsed.negative());
     }
 
     record ParsedBigNumber(BigNumber value, boolean negative) {

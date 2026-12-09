@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GPG",
+    "EME",
+    "GPG"
+  ],
+  "key": {
+    "G": { "item": "minecraft:glowstone" },
+    "P": { "item": "minecraft:ender_pearl" },
+    "E": { "item": "minecraft:emerald" },
+    "M": { "item": "minecraft:netherite_ingot" }
+  },
+  "result": {
+    "item": "dysoncubeproject:mana_output_port",
+    "count": 1
+  }
+}

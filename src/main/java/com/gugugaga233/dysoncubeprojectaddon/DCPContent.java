@@ -14,6 +14,7 @@
 package com.gugugaga233.dysoncubeprojectaddon;
 
 import com.gugugaga233.dysoncubeprojectaddon.item.CompressedItem;
+import com.gugugaga233.dysoncubeprojectaddon.item.DysonGuideItem;
 import com.hrznstudio.titanium.module.BlockWithTile;
 import com.hrznstudio.titanium.module.DeferredRegistryHelper;
 import com.hrznstudio.titanium.tab.TitaniumTab;
@@ -79,6 +80,11 @@ public class DCPContent {
         public static DeferredHolder<Item, Item> COMPRESSED_NETHERITE_BLOCK = REGISTRY.registerGeneric(Registries.ITEM, "compressed_netherite_block",
                 () -> new com.gugugaga233.dysoncubeprojectaddon.item.CompressedItem(
                         new Item.Properties().component(DCPAttachments.COMPRESSION_LEVEL.get(), BigInteger.ONE), "0.0390625"));
+        public static DeferredHolder<Item, Item> DYSON_GUIDEBOOK = REGISTRY.registerGeneric(Registries.ITEM,
+                "dyson_guidebook", () -> new DysonGuideItem(new Item.Properties().stacksTo(1)));
+        public static DeferredHolder<Item, Item> BIOLOGICAL_ASCENSION = REGISTRY.registerGeneric(
+                Registries.ITEM, "biological_ascension",
+                () -> new Item(new Item.Properties().stacksTo(1)));
 
         public static void init() {
             // 5 个压缩物品已在注册时指定初始等级（Lv.1），无需循环注册

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "ae2"
+    }
+  ],
+  "key": {
+    "G": {
+      "item": "dysoncubeproject:compressed_gold_block"
+    },
+    "I": {
+      "item": "ae2:io_port"
+    },
+    "P": {
+      "item": "ae2:engineering_processor"
+    }
+  },
+  "pattern": [
+    "GPG",
+    "PIP",
+    "GPG"
+  ],
+  "result": {
+    "count": 1,
+    "item": "dysoncubeproject_addon:dyson_io_port"
+  }
+}

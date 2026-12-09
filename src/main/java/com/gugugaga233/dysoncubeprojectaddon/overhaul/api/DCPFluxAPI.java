@@ -13,6 +13,9 @@ import java.util.Optional;
  * DCPFluxAPI - 寰宇大道能量 API（适配 Flux-Networks 新 BigNumber 架构）
  */
 public final class DCPFluxAPI {
+    private static final BigNumber MAX_DOUBLE = BigNumber.fromBigDecimal(BigDecimal.valueOf(Double.MAX_VALUE));
+    private static final BigNumber MIN_DOUBLE = BigNumber.fromBigDecimal(BigDecimal.valueOf(-Double.MAX_VALUE));
+
     private DCPFluxAPI() {}
 
     // ==================== 工厂方法 ====================
@@ -37,8 +40,10 @@ public final class DCPFluxAPI {
     public static boolean isExponentZero(BigNumber n)   { return n.isExponentZero(); }
     public static boolean isImmutable(BigNumber n)      { return n.isImmutable(); }
     public static int getStateLevel(BigNumber n)        { return n.getStateLevel(); }
-    /** True only when the value overflows the legacy double projection. */
-    public static boolean isInfinite(BigNumber n)       { return Double.isInfinite(toDouble(n)); }
+    /** True when the finite value cannot be represented by the legacy double projection. */
+    public static boolean isInfinite(BigNumber n)       {
+        return n.compareTo(MAX_DOUBLE) > 0 || n.compareTo(MIN_DOUBLE) < 0;
+    }
     public static double toDouble(BigNumber n)          { return FluxMath8.toDoubleSaturated(n); }
 
     public static long getM(BigNumber n, int index)     { return n.getM(index); }

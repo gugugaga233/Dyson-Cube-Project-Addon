@@ -1,6 +1,9 @@
 package com.gugugaga233.dysoncubeprojectaddon.integration.ae2.recipe;
 
 import appeng.core.definitions.AEItems;
+import appeng.api.storage.StorageCells;
+import appeng.api.storage.cells.CellState;
+import appeng.api.storage.cells.IBasicCellItem;
 import com.gugugaga233.dysoncubeprojectaddon.DCPContent;
 import com.gugugaga233.dysoncubeprojectaddon.integration.ae2.AE2Integration;
 import com.gugugaga233.dysoncubeprojectaddon.item.CompressedItem;
@@ -32,7 +35,7 @@ public final class DysonFluidStorageCellRecipe extends CustomRecipe {
             for (int x = 0; x < 3; x++) {
                 ItemStack stack = input.getItem(x, y);
                 if (x == 1 && y == 1) {
-                    if (!AEItems.FLUID_CELL_256K.is(stack)) return false;
+                    if (!isEmptySourceCell(stack)) return false;
                 } else if (!stack.is(DCPContent.Items.COMPRESSED_GOLD_BLOCK.get())
                         || !REQUIRED_LEVEL.equals(CompressedItem.getLevel(stack))) {
                     return false;
@@ -44,7 +47,18 @@ public final class DysonFluidStorageCellRecipe extends CustomRecipe {
 
     @Override
     public ItemStack assemble(CraftingInput input, HolderLookup.Provider registries) {
-        return new ItemStack(AE2Integration.DYSON_FLUID_STORAGE_CELL.get());
+        if (!matches(input, null)) return ItemStack.EMPTY;
+        return input.getItem(1, 1).transmuteCopy(AE2Integration.DYSON_FLUID_STORAGE_CELL.get(), 1);
+    }
+
+    private static boolean isEmptySourceCell(ItemStack stack) {
+        if (!AEItems.FLUID_CELL_256K.is(stack)) return false;
+        ItemStack snapshot = stack.copy();
+        if (!(snapshot.getItem() instanceof IBasicCellItem cellItem)
+                || !cellItem.getUpgrades(snapshot).isEmpty()
+                || !cellItem.getConfigInventory(snapshot).isEmpty()) return false;
+        var inventory = StorageCells.getCellInventory(snapshot, null);
+        return inventory != null && inventory.getStatus() == CellState.EMPTY;
     }
 
     @Override

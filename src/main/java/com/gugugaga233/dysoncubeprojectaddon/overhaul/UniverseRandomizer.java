@@ -57,6 +57,12 @@ public final class UniverseRandomizer {
             return createAntimatterRedDwarf(); // 反物质觉醒时产出反物质红矮星
         }
 
+        StarDefinitionRegistry.CustomStar custom = StarDefinitionRegistry.rollEligible(
+                wrapped, RANDOM);
+        if (custom != null) {
+            return custom.toStarData();
+        }
+
         // 反物质池：totalWrapped >= 5000 时，50/1000000 权重
         if (atLeast(wrapped, ANTIMATTER_UNLOCK_THRESHOLD)) {
             int antimatterRoll = RANDOM.nextInt(1000000);

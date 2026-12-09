@@ -4,15 +4,17 @@ import com.gugugaga233.dysoncubeprojectaddon.DysonCubeProject;
 import com.gugugaga233.dysoncubeprojectaddon.network.ServerboundCosmicHeartRewardPacket;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.CosmicHeart;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.CosmicHeartRewardCount;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.CosmicHeartRewardPlanCodec;
 import com.hrznstudio.titanium.network.Message;
 import java.math.BigInteger;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Plans current and future Cosmic Heart rewards in one interaction. */
+/** Settles the current Cosmic Heart batch and optionally keeps a manual plan for later batches. */
 public class CosmicHeartRewardScreen extends Screen {
     private static final int GUI_WIDTH = 560;
     private static final int GUI_HEIGHT = 330;
@@ -26,7 +28,15 @@ public class CosmicHeartRewardScreen extends Screen {
     private final Button[] maxButtons = new Button[CosmicHeart.RuleModification.values().length];
     private final Button[] plusButtons = new Button[CosmicHeart.RuleModification.values().length];
     private Button confirmButton;
+    private Button waitingButton;
     private boolean hasSent;
+    private boolean updatingInputs;
+    private int maximumIndex = -1;
+    private float uiScale = 1.0F;
+    private int panelLeft;
+    private int panelTop;
+    private int viewportWidth;
+    private int viewportHeight;
 
     public CosmicHeartRewardScreen(String serializedAppliedCounts) {
         this(serializedAppliedCounts, "1");
@@ -37,46 +47,50 @@ public class CosmicHeartRewardScreen extends Screen {
         parseCounts(serializedAppliedCounts, this.appliedCounts);
         this.requiredChoices = requiredChoices == null || requiredChoices.isBlank()
                 ? "1" : requiredChoices;
-        this.requiredCountValid = isPositiveCount(this.requiredChoices);
+        this.requiredCountValid = isPositiveDisplayCount(this.requiredChoices);
     }
 
     @Override
     protected void init() {
-        int guiLeft = (this.width - GUI_WIDTH) / 2;
-        int guiTop = (this.height - GUI_HEIGHT) / 2;
+        updateLayout();
 
         CosmicHeart.RuleModification[] rules = CosmicHeart.RuleModification.values();
-        int startY = guiTop + 64;
         for (int i = 0; i < rules.length; i++) {
             final int index = i;
-            int y = startY + i * ROW_HEIGHT;
-            this.minusButtons[i] = addRenderableWidget(Button.builder(
-                    Component.literal("-"), button -> changeSelection(index, -1))
-                    .bounds(guiLeft + 397, y + 3, 24, 22).build());
-            this.maxButtons[i] = addRenderableWidget(Button.builder(
+            int baseY = 64 + i * ROW_HEIGHT;
+            int y = scaledY(baseY);
+            this.minusButtons[i] = addRenderableWidget(DCPButton.create(scaledX(397), y + scaledSize(3),
+                    scaledSize(24), scaledSize(22),
+                    Component.literal("-"), button -> changeSelection(index, -1)));
+            this.maxButtons[i] = addRenderableWidget(DCPButton.create(scaledX(358), y + scaledSize(3),
+                    scaledSize(35), scaledSize(22),
                     Component.translatable("gui.dysoncubeproject.cosmic_heart.reward.max"),
-                    button -> selectMaximum(index))
-                    .bounds(guiLeft + 358, y + 3, 35, 22).build());
-            EditBox input = new EditBox(this.font, guiLeft + 424, y + 5, 90, 18,
+                    button -> selectMaximum(index), DCPUiTheme.GOLD));
+            EditBox input = new EditBox(this.font, scaledX(424), y + scaledSize(5), scaledSize(90),
+                    scaledSize(18),
                     Component.translatable("gui.dysoncubeproject.cosmic_heart.reward.count"));
             input.setMaxLength(CosmicHeartRewardCount.MAX_INPUT_CHARACTERS);
             input.setFilter(CosmicHeartRewardScreen::isPotentialCount);
             input.setValue("0");
-            input.setResponder(ignored -> refreshButtons());
+            input.setResponder(ignored -> {
+                if (this.updatingInputs) return;
+                this.maximumIndex = -1;
+                refreshButtons();
+            });
             this.countInputs[i] = addRenderableWidget(input);
-            this.plusButtons[i] = addRenderableWidget(Button.builder(
-                    Component.literal("+"), button -> changeSelection(index, 1))
-                    .bounds(guiLeft + 517, y + 3, 24, 22).build());
+            this.plusButtons[i] = addRenderableWidget(DCPButton.create(scaledX(517), y + scaledSize(3),
+                    scaledSize(24), scaledSize(22),
+                    Component.literal("+"), button -> changeSelection(index, 1)));
         }
 
-        this.confirmButton = addRenderableWidget(Button.builder(
+        this.confirmButton = addRenderableWidget(DCPButton.create(scaledX(158), scaledY(GUI_HEIGHT - 32),
+                scaledSize(170), scaledSize(22),
                 Component.translatable("gui.dysoncubeproject.cosmic_heart.reward.confirm", 0),
-                button -> submitPlan())
-                .bounds(guiLeft + 158, guiTop + GUI_HEIGHT - 32, 170, 22).build());
-        Button waitingButton = addRenderableWidget(Button.builder(
+                button -> submitSettlement(), DCPUiTheme.GREEN));
+        waitingButton = addRenderableWidget(DCPButton.create(scaledX(336), scaledY(GUI_HEIGHT - 32),
+                scaledSize(140), scaledSize(22),
                 Component.translatable("gui.dysoncubeproject.cosmic_heart.reward.choose_required"),
-                button -> { })
-                .bounds(guiLeft + 336, guiTop + GUI_HEIGHT - 32, 140, 22).build());
+                button -> { }, DCPUiTheme.GOLD));
         waitingButton.active = false;
         refreshButtons();
     }
@@ -84,53 +98,55 @@ public class CosmicHeartRewardScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics, mouseX, mouseY, partialTick);
-        int guiLeft = (this.width - GUI_WIDTH) / 2;
-        int guiTop = (this.height - GUI_HEIGHT) / 2;
+        updateLayout();
+        int guiLeft = this.panelLeft;
+        int guiTop = this.panelTop;
+        int panelWidth = scaledSize(GUI_WIDTH);
+        int panelHeight = scaledSize(GUI_HEIGHT);
 
-        graphics.fill(guiLeft, guiTop, guiLeft + GUI_WIDTH, guiTop + GUI_HEIGHT, 0xEC111820);
-        graphics.renderOutline(guiLeft, guiTop, GUI_WIDTH, GUI_HEIGHT, 0xFFFFD700);
+        graphics.fill(guiLeft, guiTop, guiLeft + panelWidth, guiTop + panelHeight, 0xEC111820);
+        graphics.renderOutline(guiLeft, guiTop, panelWidth, panelHeight, 0xFFFFD700);
 
         CosmicHeart.RuleModification[] rules = CosmicHeart.RuleModification.values();
-        int startY = guiTop + 55;
         for (int i = 0; i < rules.length; i++) {
-            int y = startY + i * ROW_HEIGHT;
-            graphics.fill(guiLeft + 10, y, guiLeft + GUI_WIDTH - 10, y + 28,
+            int y = scaledY(55 + i * ROW_HEIGHT);
+            int rowWidth = Math.max(1, panelWidth - scaledSize(20));
+            int rowHeight = scaledSize(28);
+            graphics.fill(scaledX(10), y, scaledX(GUI_WIDTH - 10), y + rowHeight,
                     i % 2 == 0 ? 0xA8242B33 : 0xA81D242C);
-            graphics.renderOutline(guiLeft + 10, y, GUI_WIDTH - 20, 28, 0xFF394652);
+            graphics.renderOutline(scaledX(10), y, rowWidth, rowHeight, 0xFF394652);
         }
 
-        // Render native widgets before custom text so the font draw state is reset
-        // after the background blur pass used by Screen.renderBackground.
-        super.render(graphics, mouseX, mouseY, partialTick);
+        for (Renderable renderable : renderables) {
+            renderable.render(graphics, mouseX, mouseY, partialTick);
+        }
 
         Component title = Component.translatable("gui.dysoncubeproject.cosmic_heart.reward.title");
         graphics.drawString(this.font, title,
-                guiLeft + (GUI_WIDTH - this.font.width(title)) / 2, guiTop + 10, 0xFFFFD700, false);
-        graphics.drawString(this.font,
-                Component.translatable("gui.dysoncubeproject.cosmic_heart.reward.desc"),
-                guiLeft + 14, guiTop + 31, 0xFFC8D1DC, false);
-        graphics.drawString(this.font,
-                Component.translatable("gui.dysoncubeproject.cosmic_heart.reward.required",
-                        this.requiredChoices),
-                guiLeft + 14, guiTop + 43, 0xFFFFD166, false);
+                guiLeft + (panelWidth - this.font.width(title)) / 2, scaledY(10), 0xFFFFD700, false);
+        drawFitted(graphics, Component.translatable("gui.dysoncubeproject.cosmic_heart.reward.desc"),
+                scaledX(14), scaledY(31), scaledSize(GUI_WIDTH - 28), 0xFFC8D1DC);
+        drawFitted(graphics, Component.translatable("gui.dysoncubeproject.cosmic_heart.reward.required",
+                        this.requiredChoices), scaledX(14), scaledY(43), scaledSize(GUI_WIDTH - 28),
+                0xFFFFD166);
         Component hoveredRule = null;
         for (int i = 0; i < rules.length; i++) {
-            int y = startY + i * ROW_HEIGHT;
+            int y = scaledY(55 + i * ROW_HEIGHT);
 
             Component ruleName = Component.translatable(
                     "gui.dysoncubeproject.cosmic_heart.reward.rule." + i);
             int color = !rules[i].repeatable && isNonZero(this.appliedCounts[i])
                     ? 0xFF7F8A94 : 0xFFF0F3F6;
-            drawFitted(graphics, ruleName, guiLeft + 18, y + 6, 330, color);
-            if (mouseX >= guiLeft + 10 && mouseX < guiLeft + 390
-                    && mouseY >= y && mouseY < y + 28) {
+            drawFitted(graphics, ruleName, scaledX(18), y + scaledSize(6), scaledSize(330), color);
+            if (mouseX >= scaledX(10) && mouseX < scaledX(390)
+                    && mouseY >= y && mouseY < y + scaledSize(28)) {
                 hoveredRule = ruleName;
             }
             if (isNonZero(this.appliedCounts[i])) {
                 graphics.drawString(this.font, Component.translatable(
                                 "gui.dysoncubeproject.cosmic_heart.reward.applied",
                                 this.appliedCounts[i]),
-                        guiLeft + 18, y + 16, 0xFF7FD6A3, false);
+                        scaledX(18), y + scaledSize(16), 0xFF7FD6A3, false);
             }
         }
         if (hoveredRule != null) graphics.renderTooltip(this.font, hoveredRule, mouseX, mouseY);
@@ -139,6 +155,7 @@ public class CosmicHeartRewardScreen extends Screen {
     private void changeSelection(int index, int delta) {
         CosmicHeart.RuleModification rule = CosmicHeart.RuleModification.values()[index];
         if (!rule.repeatable && isNonZero(this.appliedCounts[index])) return;
+        this.maximumIndex = -1;
         BigInteger current;
         try {
             current = parseCount(this.countInputs[index].getValue());
@@ -160,9 +177,15 @@ public class CosmicHeartRewardScreen extends Screen {
         if (this.hasSent || unavailable) return;
 
         if (!this.requiredCountValid) return;
-        for (int i = 0; i < this.countInputs.length; i++) {
-            this.countInputs[i].setValue(i == index ? this.requiredChoices : "0");
+        this.updatingInputs = true;
+        try {
+            for (int i = 0; i < this.countInputs.length; i++) {
+                this.countInputs[i].setValue(i == index ? this.requiredChoices : "0");
+            }
+        } finally {
+            this.updatingInputs = false;
         }
+        this.maximumIndex = index;
         refreshButtons();
     }
 
@@ -170,44 +193,53 @@ public class CosmicHeartRewardScreen extends Screen {
         CosmicHeart.RuleModification[] rules = CosmicHeart.RuleModification.values();
         BigInteger total = BigInteger.ZERO;
         boolean valid = true;
+        boolean exactMaximum = this.maximumIndex >= 0 && this.maximumIndex < rules.length;
         for (int i = 0; i < rules.length; i++) {
             boolean unavailable = !rules[i].repeatable && isNonZero(this.appliedCounts[i]);
-            this.countInputs[i].active = !unavailable;
+            this.countInputs[i].active = !unavailable && !exactMaximum;
             BigInteger count;
-            try {
-                count = parseCount(this.countInputs[i].getValue());
-                if (!rules[i].repeatable && count.compareTo(BigInteger.ONE) > 0) valid = false;
-                total = total.add(count);
-            } catch (IllegalArgumentException exception) {
-                count = BigInteger.ZERO;
-                valid = false;
+            if (exactMaximum && i == this.maximumIndex) {
+                count = BigInteger.ONE;
+            } else {
+                try {
+                    count = parseCount(this.countInputs[i].getValue());
+                    if (!rules[i].repeatable && count.compareTo(BigInteger.ONE) > 0) valid = false;
+                    total = total.add(count);
+                } catch (IllegalArgumentException exception) {
+                    count = BigInteger.ZERO;
+                    valid = false;
+                }
             }
-            this.minusButtons[i].active = !unavailable && count.signum() > 0;
+            this.minusButtons[i].active = !exactMaximum && !unavailable && count.signum() > 0;
             this.maxButtons[i].active = !unavailable && rules[i].repeatable
                     && !this.hasSent && this.requiredCountValid;
-            this.plusButtons[i].active = !unavailable;
+            this.plusButtons[i].active = !exactMaximum && !unavailable;
         }
-        this.confirmButton.active = valid && total.signum() > 0 && !this.hasSent;
+        this.confirmButton.active = valid && (exactMaximum || total.signum() > 0) && !this.hasSent;
         this.confirmButton.setMessage(Component.translatable(
-                "gui.dysoncubeproject.cosmic_heart.reward.confirm", compact(total)));
+                "gui.dysoncubeproject.cosmic_heart.reward.confirm",
+                exactMaximum ? this.requiredChoices : compact(total)));
     }
 
-    private static boolean isPositiveCount(String value) {
-        try {
-            return parseCount(value).signum() > 0;
-        } catch (IllegalArgumentException exception) {
-            return false;
+    private static boolean isPositiveDisplayCount(String value) {
+        if (value == null || value.isBlank() || value.stripLeading().startsWith("-")) return false;
+        for (int i = 0; i < value.length(); i++) {
+            char character = value.charAt(i);
+            if (character >= '1' && character <= '9') return true;
         }
+        return false;
     }
 
-    private void submitPlan() {
+    private void submitSettlement() {
         if (this.hasSent || !this.confirmButton.active) return;
         this.hasSent = true;
         refreshButtons();
         StringBuilder serialized = new StringBuilder();
         for (int i = 0; i < this.countInputs.length; i++) {
             if (i > 0) serialized.append(';');
-            serialized.append(this.countInputs[i].getValue());
+            serialized.append(i == this.maximumIndex
+                    ? CosmicHeartRewardPlanCodec.EXACT_BATCH_TOKEN
+                    : this.countInputs[i].getValue());
         }
         DysonCubeProject.NETWORK.sendToServer(
                 (Message) new ServerboundCosmicHeartRewardPacket(serialized.toString()));
@@ -246,13 +278,73 @@ public class CosmicHeartRewardScreen extends Screen {
         return decimal.substring(0, 4) + "E" + (decimal.length() - 1);
     }
 
+    private void updateLayout() {
+        int nextViewportWidth = DCPUiScale.guiScaledWidth(this.width);
+        int nextViewportHeight = DCPUiScale.guiScaledHeight(this.height);
+        float widthScale = Math.max(0.1F, (nextViewportWidth - 12.0F) / GUI_WIDTH);
+        float heightScale = Math.max(0.1F, (nextViewportHeight - 12.0F) / GUI_HEIGHT);
+        float nextUiScale = DCPUiScale.responsiveScale(Math.min(widthScale, heightScale));
+        if (!Float.isFinite(nextUiScale) || nextUiScale <= 0.0F) nextUiScale = 0.1F;
+        int nextPanelLeft = (nextViewportWidth - Math.round(GUI_WIDTH * nextUiScale)) / 2;
+        int nextPanelTop = (nextViewportHeight - Math.round(GUI_HEIGHT * nextUiScale)) / 2;
+        boolean changed = this.viewportWidth != nextViewportWidth
+                || this.viewportHeight != nextViewportHeight
+                || Math.abs(this.uiScale - nextUiScale) > 1.0E-4F
+                || this.panelLeft != nextPanelLeft || this.panelTop != nextPanelTop;
+        this.viewportWidth = nextViewportWidth;
+        this.viewportHeight = nextViewportHeight;
+        this.uiScale = nextUiScale;
+        this.panelLeft = nextPanelLeft;
+        this.panelTop = nextPanelTop;
+        if (changed) updateWidgetLayout();
+    }
+
+    private void updateWidgetLayout() {
+        CosmicHeart.RuleModification[] rules = CosmicHeart.RuleModification.values();
+        for (int i = 0; i < rules.length; i++) {
+            int baseY = 64 + i * ROW_HEIGHT;
+            setBounds(this.minusButtons[i], 397, baseY + 3, 24, 22);
+            setBounds(this.maxButtons[i], 358, baseY + 3, 35, 22);
+            setBounds(this.countInputs[i], 424, baseY + 5, 90, 18);
+            setBounds(this.plusButtons[i], 517, baseY + 3, 24, 22);
+        }
+        setBounds(this.confirmButton, 158, GUI_HEIGHT - 32, 170, 22);
+        setBounds(this.waitingButton, 336, GUI_HEIGHT - 32, 140, 22);
+    }
+
+    private void setBounds(@org.jetbrains.annotations.Nullable net.minecraft.client.gui.components.AbstractWidget widget,
+                           int x, int y, int widgetWidth, int widgetHeight) {
+        if (widget == null) return;
+        widget.setPosition(scaledX(x), scaledY(y));
+        widget.setSize(scaledSize(widgetWidth), scaledSize(widgetHeight));
+    }
+
+    private int scaledX(int value) {
+        return this.panelLeft + Math.round(value * this.uiScale);
+    }
+
+    private int scaledY(int value) {
+        return this.panelTop + Math.round(value * this.uiScale);
+    }
+
+    private int scaledSize(int value) {
+        return Math.max(1, Math.round(value * this.uiScale));
+    }
+
     private void drawFitted(GuiGraphics graphics, Component text, int x, int y,
                             int maximumWidth, int color) {
+        if (maximumWidth <= 0) return;
         if (this.font.width(text) <= maximumWidth) {
             graphics.drawString(this.font, text, x, y, color, false);
             return;
         }
         String suffix = "...";
+        if (maximumWidth <= this.font.width(suffix)) {
+            graphics.drawString(this.font,
+                    Component.literal(this.font.plainSubstrByWidth(text.getString(), maximumWidth)),
+                    x, y, color, false);
+            return;
+        }
         String clipped = this.font.plainSubstrByWidth(
                 text.getString(), maximumWidth - this.font.width(suffix));
         graphics.drawString(this.font, Component.literal(clipped + suffix),
@@ -264,7 +356,7 @@ public class CosmicHeartRewardScreen extends Screen {
         // The server keeps this player protected until a valid reward is chosen.
         if (keyCode == 256) return true;
         if (keyCode == 257 && this.confirmButton.active) {
-            submitPlan();
+            submitSettlement();
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);

@@ -1,0 +1,39 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "forge:and",
+          "values": [
+            {
+              "type": "forge:item_exists",
+              "item": "dysoncubeproject:solar_sail_package"
+            }
+          ]
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "category": "misc",
+        "key": {
+          "G": {
+            "item": "dysoncubeproject:solar_sail"
+          },
+          "I": {
+            "tag": "forge:storage_blocks/iron"
+          }
+        },
+        "pattern": [
+          "GGG",
+          "GIG",
+          "GGG"
+        ],
+        "result": {
+          "item": "dysoncubeproject:solar_sail_package"
+        },
+        "show_notification": true
+      }
+    }
+  ]
+}

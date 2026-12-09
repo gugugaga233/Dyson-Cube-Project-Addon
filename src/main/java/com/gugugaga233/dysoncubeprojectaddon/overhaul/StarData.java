@@ -70,11 +70,13 @@ public record StarData(
      * displayName field remains in the serialized form for save compatibility.
      */
     public Component localizedDisplayName() {
+        StarDefinitionRegistry.CustomStar custom = StarDefinitionRegistry.byId(type);
+        if (custom != null) return Component.literal(custom.displayName());
         if ("G_TYPE".equals(type) && "太阳".equals(displayName)) {
             return Component.translatable("star.dysoncubeproject.g_type_sun");
         }
-        return Component.translatable("star.dysoncubeproject."
-                + type.toLowerCase(java.util.Locale.ROOT));
+        return Component.translatableWithFallback("star.dysoncubeproject."
+                + type.toLowerCase(java.util.Locale.ROOT), displayName);
     }
 
     @Override

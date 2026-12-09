@@ -1,0 +1,42 @@
+{
+  "parent": "block/block",
+  "credit": "Generated small cube projectile",
+  "elements": [
+    {
+      "faces": {
+        "down": {
+          "texture": "#all"
+        },
+        "east": {
+          "texture": "#all"
+        },
+        "north": {
+          "texture": "#all"
+        },
+        "south": {
+          "texture": "#all"
+        },
+        "up": {
+          "texture": "#all"
+        },
+        "west": {
+          "texture": "#all"
+        }
+      },
+      "from": [
+        7.0,
+        7.0,
+        7.0
+      ],
+      "to": [
+        9.0,
+        9.0,
+        9.0
+      ]
+    }
+  ],
+  "textures": {
+    "all": "dysoncubeproject:block/cannon",
+    "particle": "dysoncubeproject:block/particle"
+  }
+}

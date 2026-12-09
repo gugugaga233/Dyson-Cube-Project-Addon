@@ -1,0 +1,9 @@
+{
+  "type": "dysoncubeproject_addon:ae2_compression_pattern",
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "ae2"
+    }
+  ]
+}

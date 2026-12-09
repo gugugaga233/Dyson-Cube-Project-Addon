@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["NEN", "OCO", "NNN"],
+  "key": {
+    "N": { "item": "minecraft:nether_star" },
+    "E": { "item": "minecraft:ender_eye" },
+    "O": { "item": "dysoncubeproject:ore_processing_hub" },
+    "C": { "item": "dysoncubeproject:cosmic_mining_hub" }
+  },
+  "result": { "item": "dysoncubeproject:biological_processing_hub", "count": 1 }
+}

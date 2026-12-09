@@ -35,13 +35,17 @@ import com.gugugaga233.dysoncubeprojectaddon.client.DCPShaders;
 import com.gugugaga233.dysoncubeprojectaddon.client.render.HologramRender;
 import com.gugugaga233.dysoncubeprojectaddon.client.render.SkyRender;
 import com.gugugaga233.dysoncubeprojectaddon.client.gui.SubscribeDysonGuiAddon;
+import com.gugugaga233.dysoncubeprojectaddon.client.DCPUiBridge;
 import com.gugugaga233.dysoncubeprojectaddon.client.tile.EMRailEjectorRender;
 import com.gugugaga233.dysoncubeprojectaddon.client.tile.RayReceiverRender;
 import com.gugugaga233.dysoncubeprojectaddon.item.CompressedItem;
+import com.gugugaga233.dysoncubeprojectaddon.item.DysonGuideItem;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.client.render.StarTextureManager;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.client.render.PlanetTextureManager;
 import com.hrznstudio.titanium.event.handler.EventManager;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.network.chat.Component;
@@ -69,15 +73,19 @@ public class ClientSetup {
     private static final ModelResourceLocation RAY_RECEIVER_LENS_STANDS = standaloneModel("block/ray_receiver_lens_stands");
 
     public static void init() {
+        DysonGuideItem.setClientOpenHandler(DCPUiBridge::openGuide);
         ClientPacketHandlers.register();
         EventManager.forge(ScreenEvent.Closing.class)
-                .process(event -> SubscribeDysonGuiAddon.unsubscribeActive()).subscribe();
+                .process(event -> SubscribeDysonGuiAddon.handleScreenClosing()).subscribe();
         EventManager.forge(RenderHighlightEvent.Block.class).process(HologramRender::blockOverlayEvent).subscribe();
         EventManager.forge(RenderLevelStageEvent.class).process(SkyRender::onRenderStage).subscribe();
         EventManager.mod(RegisterShadersEvent.class).process(ClientSetup::registerShaders).subscribe();
         EventManager.mod(RegisterClientReloadListenersEvent.class).process(event ->
                 event.registerReloadListener((ResourceManagerReloadListener)
-                        resourceManager -> StarTextureManager.clear())).subscribe();
+                        resourceManager -> {
+                            StarTextureManager.clear();
+                            PlanetTextureManager.clear();
+                        })).subscribe();
         EventManager.mod(ModelEvent.RegisterAdditional.class).process(event -> {
             event.register(EM_RAILEJECTOR_BASE);
             event.register(EM_RAILEJECTOR_GUN);

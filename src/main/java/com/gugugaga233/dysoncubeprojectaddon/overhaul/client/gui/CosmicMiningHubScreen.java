@@ -2,8 +2,13 @@ package com.gugugaga233.dysoncubeprojectaddon.overhaul.client.gui;
 
 import com.gugugaga233.dysoncubeprojectaddon.DysonCubeProject;
 import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundOpenCosmicMiningHubPacket;
+import com.gugugaga233.dysoncubeprojectaddon.network.ClientboundCosmicMiningHubSnapshotPartPacket;
 import com.gugugaga233.dysoncubeprojectaddon.network.ServerboundCosmicMiningHubPacket;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.PlanetType;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.PlanetDefinition;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.PlanetDefinitionRegistry;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.mining.PlanetaryLightningResource;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.client.render.PlanetTextureManager;
 import com.gugugaga233.dysoncubeprojectaddon.util.NumberUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -14,6 +19,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -23,6 +29,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import org.joml.Vector2i;
 
 public class CosmicMiningHubScreen extends Screen {
     private static final int GUI_WIDTH = 550;
@@ -35,18 +42,27 @@ public class CosmicMiningHubScreen extends Screen {
     private static final int PLANET_SIZE = 128;
     private static final int RESOURCE_ICON_CELL = 18;
     private static final int RESOURCE_DEFAULT_LIMIT = 10;
+    private static final int RESOURCE_MAX_COLUMNS = 8;
+    private static final int RESOURCE_VISIBLE_ROWS = 6;
+    private static final int RESOURCE_SCROLLBAR_GUTTER = 12;
+    private static final int RESOURCE_SCROLLBAR_WIDTH = 4;
     private static final BigDecimal EARTH_MASS_KG = new BigDecimal("5.9722E24");
 
     private final long blockPos;
+    private final CosmicMiningHubSnapshotClientState snapshotState;
     private final ItemStack[] inventory = new ItemStack[9];
     private final String[] itemAmounts = new String[9];
     private EditBox laserInputBox;
     private EditBox customMassBox;
+    private Button applyButton;
     private Button toggleButton;
     private Button nextButton;
     private Button tierDownButton;
     private Button tierUpButton;
     private Button customMassButton;
+    private Button energySourceButton;
+    private Button ae2Button;
+    private ClientboundOpenCosmicMiningHubPacket latestPacket;
     private int refreshTicks;
     private String planetType = "silicate";
     private String initialMass = "0";
@@ -58,6 +74,10 @@ public class CosmicMiningHubScreen extends Screen {
     private String effectivePower = "1";
     private String storedEnergy = "0";
     private String externalEnergy = "0";
+    private String botaniaManaBuffer = "0";
+    private boolean botaniaManaAvailable;
+    private String energySourceId = "";
+    private String energySources = "";
     private int connectedPorts;
     private int starTier = 1;
     private String starTierId = "single_planet";
@@ -73,10 +93,31 @@ public class CosmicMiningHubScreen extends Screen {
     private String fluidAmount = "0";
     private List<ItemStack> resourceItems = List.of();
     private List<Fluid> resourceFluids = List.of();
+    private CosmicMiningLightningPreview lightningPreview = CosmicMiningLightningPreview.parse("", "");
+    private String legacyLightningInventory = "0";
+    private float uiScale = 1.0F;
+    private int panelLeft;
+    private int panelTop;
+    private int viewportWidth;
+    private int viewportHeight;
+    private int resourceScrollRow;
+    private boolean resourceScrollDragging;
+    private int resourceScrollDragOffset;
+    private HoveredResource hoveredResource;
 
     public CosmicMiningHubScreen(long blockPos) {
+        this(blockPos, new CosmicMiningHubSnapshotClientState(currentDimension(), blockPos));
+    }
+
+    private static String currentDimension() {
+        return Minecraft.getInstance().level == null ? ""
+                : Minecraft.getInstance().level.dimension().location().toString();
+    }
+
+    public CosmicMiningHubScreen(long blockPos, CosmicMiningHubSnapshotClientState snapshotState) {
         super(Component.translatable("gui.dysoncubeproject.cosmic_mining.title"));
         this.blockPos = blockPos;
+        this.snapshotState = snapshotState;
         for (int slot = 0; slot < inventory.length; slot++) {
             inventory[slot] = ItemStack.EMPTY;
             itemAmounts[slot] = "0";
@@ -87,7 +128,17 @@ public class CosmicMiningHubScreen extends Screen {
         return blockPos;
     }
 
+    public CosmicMiningHubSnapshotClientState getSnapshotState() {
+        return snapshotState;
+    }
+
+    public void acceptSnapshotPart(ClientboundCosmicMiningHubSnapshotPartPacket part) {
+        ClientboundOpenCosmicMiningHubPacket snapshot = snapshotState.accept(part);
+        if (snapshot != null) updateData(snapshot);
+    }
+
     public void updateData(ClientboundOpenCosmicMiningHubPacket packet) {
+        latestPacket = packet;
         planetType = packet.planetType;
         initialMass = packet.initialMass;
         remainingMass = packet.remainingMass;
@@ -98,6 +149,10 @@ public class CosmicMiningHubScreen extends Screen {
         effectivePower = packet.effectivePower;
         storedEnergy = nonBlankNumber(packet.storedEnergy);
         externalEnergy = nonBlankNumber(packet.externalEnergy);
+        botaniaManaBuffer = nonBlankNumber(packet.botaniaManaBuffer);
+        botaniaManaAvailable = packet.botaniaManaAvailable;
+        energySourceId = packet.energySourceId == null ? "" : packet.energySourceId;
+        energySources = packet.energySources == null ? "" : packet.energySources;
         connectedPorts = packet.connectedPorts;
         starTier = packet.starTier;
         starTierId = packet.starTierId;
@@ -113,6 +168,8 @@ public class CosmicMiningHubScreen extends Screen {
         parseInventory(packet.inventory);
         resourceItems = parseResourceItems(packet.resourceItems);
         resourceFluids = parseResourceFluids(packet.resourceFluids);
+        lightningPreview = CosmicMiningLightningPreview.parse(packet.resourceLightning, packet.lightningInventory);
+        legacyLightningInventory = nonBlankNumber(packet.legacyLightningInventory);
         if (laserInputBox != null && !laserInputBox.isFocused()) laserInputBox.setValue(laserInput);
         if (customMassBox != null && !customMassBox.isFocused()) {
             customMassBox.setValue(earthMassFromKg(initialMass));
@@ -121,13 +178,13 @@ public class CosmicMiningHubScreen extends Screen {
         updateNextButton();
         updateTierButtons();
         updateCustomMassControls();
+        updateEnergySourceButton();
     }
 
     @Override
     protected void init() {
-        int left = (width - GUI_WIDTH) / 2;
-        int top = (height - GUI_HEIGHT) / 2;
-        laserInputBox = new EditBox(font, left + 16, top + 147, 192, 18,
+        updateLayout();
+        laserInputBox = new EditBox(font, scaledX(16), scaledY(169), scaledSize(192), scaledSize(18),
                 Component.translatable("gui.dysoncubeproject.cosmic_mining.laser_input"));
         laserInputBox.setMaxLength(Integer.MAX_VALUE);
         laserInputBox.setFilter(CosmicMiningHubScreen::isPotentialPowerInput);
@@ -136,24 +193,27 @@ public class CosmicMiningHubScreen extends Screen {
         laserInputBox.setFocused(false);
         addRenderableWidget(laserInputBox);
 
-        addRenderableWidget(Button.builder(
+        energySourceButton = addRenderableWidget(DCPButton.create(scaledX(16), scaledY(136),
+                scaledSize(192), scaledSize(20), Component.empty(),
+                button -> send("energy_source_next", "", -1), DCPUiTheme.GOLD));
+        ae2Button = addRenderableWidget(DCPButton.create(scaledX(338), scaledY(272),
+                scaledSize(100), scaledSize(20), Component.translatable(
+                        "gui.dysoncubeproject.cosmic_mining.ae2.open"),
+                button -> openAE2Settings(), DCPUiTheme.CYAN));
+
+        applyButton = addRenderableWidget(DCPButton.create(scaledX(16), scaledY(272), scaledSize(94), scaledSize(20),
                 Component.translatable("gui.dysoncubeproject.cosmic_mining.apply"),
-                button -> send("apply", laserInputBox.getValue(), -1))
-                .bounds(left + 16, top + 272, 94, 20).build());
-        toggleButton = addRenderableWidget(Button.builder(Component.empty(),
-                button -> send("toggle", "", -1))
-                .bounds(left + 116, top + 272, 94, 20).build());
-        nextButton = addRenderableWidget(Button.builder(
+                button -> send("apply", laserInputBox.getValue(), -1)));
+        toggleButton = addRenderableWidget(DCPButton.create(scaledX(116), scaledY(272), scaledSize(94), scaledSize(20),
+                Component.empty(), button -> send("toggle", "", -1), DCPUiTheme.GREEN));
+        nextButton = addRenderableWidget(DCPButton.create(scaledX(216), scaledY(272), scaledSize(112), scaledSize(20),
                 Component.translatable("gui.dysoncubeproject.cosmic_mining.next"),
-                button -> send("next", "", -1))
-                .bounds(left + 216, top + 272, 112, 20).build());
-        tierDownButton = addRenderableWidget(Button.builder(Component.literal("<"),
-                button -> send("tier", Integer.toString(starTier - 1), -1))
-                .bounds(left + 390, top + 130, 24, 20).build());
-        tierUpButton = addRenderableWidget(Button.builder(Component.literal(">"),
-                button -> send("tier", Integer.toString(starTier + 1), -1))
-                .bounds(left + 510, top + 130, 24, 20).build());
-        customMassBox = new EditBox(font, left + 422, top + 188, 112, 18,
+                button -> send("next", "", -1), DCPUiTheme.BLUE));
+        tierDownButton = addRenderableWidget(DCPButton.create(scaledX(390), scaledY(130), scaledSize(24), scaledSize(20),
+                Component.literal("<"), button -> send("tier", Integer.toString(starTier - 1), -1)));
+        tierUpButton = addRenderableWidget(DCPButton.create(scaledX(510), scaledY(130), scaledSize(24), scaledSize(20),
+                Component.literal(">"), button -> send("tier", Integer.toString(starTier + 1), -1)));
+        customMassBox = new EditBox(font, scaledX(422), scaledY(188), scaledSize(112), scaledSize(18),
                 Component.translatable("gui.dysoncubeproject.cosmic_mining.custom_mass"));
         customMassBox.setMaxLength(128);
         customMassBox.setFilter(CosmicMiningHubScreen::isPotentialPowerInput);
@@ -161,15 +221,78 @@ public class CosmicMiningHubScreen extends Screen {
         customMassBox.setCanLoseFocus(true);
         customMassBox.setFocused(false);
         addRenderableWidget(customMassBox);
-        customMassButton = addRenderableWidget(Button.builder(
+        customMassButton = addRenderableWidget(DCPButton.create(scaledX(422), scaledY(210), scaledSize(112), scaledSize(20),
                 Component.translatable("gui.dysoncubeproject.cosmic_mining.apply_custom_mass"),
-                button -> send("mass", customMassBox.getValue(), -1))
-                .bounds(left + 422, top + 210, 112, 20).build());
+                button -> send("mass", customMassBox.getValue(), -1), DCPUiTheme.GOLD));
         updateToggleLabel();
         updateNextButton();
         updateTierButtons();
         updateCustomMassControls();
+        updateEnergySourceButton();
         clearFocus();
+    }
+
+    private void updateLayout() {
+        int nextViewportWidth = DCPUiScale.guiScaledWidth(width);
+        int nextViewportHeight = DCPUiScale.guiScaledHeight(height);
+        float nextUiScale = DCPUiScale.fitScale(
+                nextViewportWidth, nextViewportHeight, GUI_WIDTH, GUI_HEIGHT, 12);
+        int nextPanelLeft = (nextViewportWidth - Math.round(GUI_WIDTH * nextUiScale)) / 2;
+        int nextPanelTop = (nextViewportHeight - Math.round(GUI_HEIGHT * nextUiScale)) / 2;
+        boolean changed = viewportWidth != nextViewportWidth || viewportHeight != nextViewportHeight
+                || Math.abs(uiScale - nextUiScale) > 1.0E-4F
+                || panelLeft != nextPanelLeft || panelTop != nextPanelTop;
+        viewportWidth = nextViewportWidth;
+        viewportHeight = nextViewportHeight;
+        uiScale = nextUiScale;
+        panelLeft = nextPanelLeft;
+        panelTop = nextPanelTop;
+        if (changed) updateWidgetLayout();
+    }
+
+    private void updateWidgetLayout() {
+        setBounds(laserInputBox, 16, 169, 192, 18);
+        setBounds(energySourceButton, 16, 136, 192, 20);
+        setBounds(ae2Button, 338, 272, 100, 20);
+        setBounds(customMassBox, 422, 188, 112, 18);
+        setBounds(applyButton, 16, 272, 94, 20);
+        setBounds(toggleButton, 116, 272, 94, 20);
+        setBounds(nextButton, 216, 272, 112, 20);
+        setBounds(tierDownButton, 390, 130, 24, 20);
+        setBounds(tierUpButton, 510, 130, 24, 20);
+        setBounds(customMassButton, 422, 210, 112, 20);
+    }
+
+    private void setBounds(net.minecraft.client.gui.components.AbstractWidget widget, int x, int y,
+                           int widgetWidth, int widgetHeight) {
+        if (widget == null) return;
+        widget.setPosition(scaledX(x), scaledY(y));
+        widget.setSize(scaledSize(widgetWidth), scaledSize(widgetHeight));
+    }
+
+    private int scaledX(int value) {
+        return panelLeft + Math.round(value * uiScale);
+    }
+
+    private int scaledY(int value) {
+        return panelTop + Math.round(value * uiScale);
+    }
+
+    private int scaledSize(int value) {
+        return Math.max(1, Math.round(value * uiScale));
+    }
+
+    private int localMouseX(double mouseX) {
+        return Math.round((float) ((mouseX - panelLeft) / uiScale));
+    }
+
+    private int localMouseY(double mouseY) {
+        return Math.round((float) ((mouseY - panelTop) / uiScale));
+    }
+
+    @Override
+    protected void repositionElements() {
+        updateLayout();
     }
 
     @Override
@@ -188,44 +311,58 @@ public class CosmicMiningHubScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        int left = (width - GUI_WIDTH) / 2;
-        int top = (height - GUI_HEIGHT) / 2;
-
-        renderBackground(graphics, mouseX, mouseY, partialTick);
-        graphics.fill(left, top, left + GUI_WIDTH, top + GUI_HEIGHT, 0xE612151A);
-        graphics.renderOutline(left, top, GUI_WIDTH, GUI_HEIGHT, 0xFF4DA6D8);
+        updateLayout();
+        DCPUiTheme.drawBackdrop(graphics, viewportWidth, viewportHeight);
+        int localMouseX = localMouseX(mouseX);
+        int localMouseY = localMouseY(mouseY);
+        graphics.flush();
+        graphics.pose().pushPose();
+        graphics.pose().translate(panelLeft, panelTop, 0.0F);
+        graphics.pose().scale(uiScale, uiScale, 1.0F);
+        int left = 0;
+        int top = 0;
+        DCPUiTheme.drawPanel(graphics, left, top, GUI_WIDTH, GUI_HEIGHT, DCPUiTheme.CYAN);
+        DCPUiTheme.drawCard(graphics, left + 12, top + 28, 214, 238, DCPUiTheme.CYAN);
+        DCPUiTheme.drawCard(graphics, left + 238, top + 28, 300, 238, DCPUiTheme.BLUE);
         Component title = Component.translatable("gui.dysoncubeproject.cosmic_mining.title");
-        graphics.drawString(font, title, left + (GUI_WIDTH - font.width(title)) / 2,
-                top + 8, 0xFF62BCEB, false);
+        DCPUiTheme.drawFitted(graphics, font, title, left + 16, top + 8,
+                GUI_WIDTH - 32, DCPUiTheme.CYAN);
 
         int x = left + 16;
+        PlanetDefinition definition = PlanetDefinitionRegistry.byId(planetType);
         drawLine(graphics, x, top + 30, Component.translatable("gui.dysoncubeproject.cosmic_mining.target",
-                Component.translatable("gui.dysoncubeproject.planet." + planetType)), 0xFFF0F3F5);
+                definition.displayNameComponent(), definition.categoryComponent()), 0xFFF0F3F5);
         drawLine(graphics, x, top + 44, Component.translatable("gui.dysoncubeproject.cosmic_mining.mass_remaining",
                 remainingPercent, compactNumber(remainingMass), compactNumber(initialMass)), 0xFFC5CDD3);
-        PlanetType type = PlanetType.byId(planetType);
         drawLine(graphics, x, top + 58, Component.translatable("gui.dysoncubeproject.cosmic_mining.abundance",
-                abundance(type)), 0xFF8FDC9A);
+                abundance(definition)), 0xFF8FDC9A);
         drawLine(graphics, x, top + 72, Component.translatable("gui.dysoncubeproject.cosmic_mining.status",
                 Component.translatable("gui.dysoncubeproject.cosmic_mining.status." + status)), statusColor());
+        DCPUiTheme.drawProgressBar(graphics, x, top + 82, 198, 8,
+                remainingProgressRatio(), DCPUiTheme.CYAN);
         drawLine(graphics, x, top + 94, Component.translatable("gui.dysoncubeproject.cosmic_mining.energy",
                 storedEnergy), 0xFF66D9EF);
         drawLine(graphics, x, top + 108, Component.translatable("gui.dysoncubeproject.cosmic_mining.external_energy",
                 externalEnergy, connectedPorts), 0xFF8FDC9A);
         drawLine(graphics, x, top + 122, Component.translatable("gui.dysoncubeproject.cosmic_mining.energy_cost"),
                 0xFFFFB347);
-        drawLine(graphics, x, top + 136,
+        drawLine(graphics, x, top + 158,
                 Component.translatable("gui.dysoncubeproject.cosmic_mining.laser_input"), 0xFFC5CDD3);
-        drawLine(graphics, x, top + 172, Component.translatable("gui.dysoncubeproject.cosmic_mining.zero_count",
+        drawLine(graphics, x, top + 190, Component.translatable("gui.dysoncubeproject.cosmic_mining.zero_count",
                 zeroCount), 0xFFC5CDD3);
-        drawLine(graphics, x, top + 186, Component.translatable("gui.dysoncubeproject.cosmic_mining.efficiency",
+        drawLine(graphics, x, top + 204, Component.translatable("gui.dysoncubeproject.cosmic_mining.efficiency",
                 efficiencyPercent), 0xFF8FDC9A);
-        drawLine(graphics, x, top + 200, Component.translatable("gui.dysoncubeproject.cosmic_mining.effective_power",
+        drawLine(graphics, x, top + 218, Component.translatable("gui.dysoncubeproject.cosmic_mining.effective_power",
                 compactNumber(effectivePower)), 0xFFFFD45E);
-        drawLine(graphics, x, top + 214, Component.translatable("gui.dysoncubeproject.cosmic_mining.multiplier",
+        drawLine(graphics, x, top + 232, Component.translatable("gui.dysoncubeproject.cosmic_mining.multiplier",
                 compactNumber(effectivePower)), 0xFFAEB8FF);
+        if (botaniaManaAvailable || !"0".equals(botaniaManaBuffer)) {
+            drawLine(graphics, x, top + 246,
+                    Component.translatable("gui.dysoncubeproject.cosmic_mining.botania_mana",
+                            compactNumber(botaniaManaBuffer)), 0xFF72E0B4);
+        }
 
-        graphics.blit(type.texture(), left + PLANET_X, top + PLANET_Y, 0, 0,
+        graphics.blit(PlanetTextureManager.resolve(definition), left + PLANET_X, top + PLANET_Y, 0, 0,
                 PLANET_SIZE, PLANET_SIZE, PLANET_SIZE, PLANET_SIZE);
         drawTierPanel(graphics, left, top);
 
@@ -236,59 +373,79 @@ public class CosmicMiningHubScreen extends Screen {
                     Component.translatable("gui.dysoncubeproject.cosmic_mining.custom_mass"),
                     left + 422, top + 174, 0xFFC5CDD3, false);
         }
+        hoveredResource = null;
+        boolean resourcePanelHovered = renderPlanetResourcePanel(
+                graphics, left, top, localMouseX, localMouseY);
+        graphics.pose().popPose();
+        graphics.flush();
         for (net.minecraft.client.gui.components.Renderable renderable : renderables) {
             renderable.render(graphics, mouseX, mouseY, partialTick);
         }
-        if (!renderPlanetResourcePanel(graphics, left, top, mouseX, mouseY)) {
-            renderInventoryTooltip(graphics, left, top, mouseX, mouseY);
-            renderFluidTooltip(graphics, left, top, mouseX, mouseY);
-            renderLineTooltips(graphics, left, top, mouseX, mouseY);
+        if (hoveredResource != null) {
+            renderResourceTooltip(graphics, hoveredResource, mouseX, mouseY);
+        } else if (!resourcePanelHovered) {
+            renderInventoryTooltip(graphics, left, top, localMouseX, localMouseY, mouseX, mouseY);
+            renderFluidTooltip(graphics, left, top, localMouseX, localMouseY, mouseX, mouseY);
+            renderLineTooltips(graphics, left, top, localMouseX, localMouseY, mouseX, mouseY);
         }
     }
 
     private boolean renderPlanetResourcePanel(GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
-        boolean expanded = Screen.hasShiftDown();
-        int itemCount = expanded ? resourceItems.size() : Math.min(RESOURCE_DEFAULT_LIMIT, resourceItems.size());
-        int fluidCount = expanded ? resourceFluids.size() : Math.min(RESOURCE_DEFAULT_LIMIT, resourceFluids.size());
-        boolean hasMore = resourceItems.size() > RESOURCE_DEFAULT_LIMIT
-                || resourceFluids.size() > RESOURCE_DEFAULT_LIMIT;
-        ResourcePanelLayout layout = resourcePanelLayout(left, top, itemCount, fluidCount,
-                hasMore && !expanded);
+        int itemCount = leftResourceCount();
+        int fluidCount = rightResourceCount();
+        ResourcePanelLayout normalLayout = resourcePanelLayout(left, top, itemCount, fluidCount);
         boolean overPlanet = inside(mouseX, mouseY, left + PLANET_X, top + PLANET_Y,
                 PLANET_SIZE, PLANET_SIZE);
-        boolean overPanel = inside(mouseX, mouseY, layout.x(), layout.y(), layout.width(), layout.height());
-        if (!overPlanet && !overPanel) return false;
+        boolean overPanel = inside(mouseX, mouseY, normalLayout.x(), normalLayout.y(),
+                normalLayout.width(), normalLayout.height());
+        if (!overPlanet && !overPanel && !resourceScrollDragging) return false;
+
+        ResourcePanelLayout layout = normalLayout;
 
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 400);
         graphics.fill(layout.x(), layout.y(), layout.x() + layout.width(), layout.y() + layout.height(),
                 0xF2161B20);
         graphics.renderOutline(layout.x(), layout.y(), layout.width(), layout.height(), 0xFF62BCEB);
+        PlanetDefinition definition = PlanetDefinitionRegistry.byId(planetType);
         Component title = Component.translatable("gui.dysoncubeproject.cosmic_mining.resources",
-                Component.translatable("gui.dysoncubeproject.planet." + planetType));
+                definition.displayNameComponent());
         graphics.drawString(font, title, layout.x() + 7, layout.y() + 6, 0xFF62BCEB, false);
 
         Component itemHeading = Component.translatable("gui.dysoncubeproject.cosmic_mining.resource_items",
-                resourceItems.size());
-        Component fluidHeading = Component.translatable("gui.dysoncubeproject.cosmic_mining.resource_fluids",
-                resourceFluids.size());
+                leftResourceCount());
+        Component fluidHeading = rightResourceHeading();
         graphics.drawString(font, itemHeading, layout.itemX(), layout.contentY(), 0xFFC5CDD3, false);
         graphics.drawString(font, fluidHeading, layout.fluidX(), layout.contentY(), 0xFFC5CDD3, false);
 
         HoveredResource hovered = null;
         int gridY = layout.contentY() + 13;
+        int itemStart = resourceScrollRow * layout.itemColumns();
+        int fluidStart = resourceScrollRow * layout.fluidColumns();
         if (itemCount == 0) {
             graphics.drawString(font, Component.translatable("gui.dysoncubeproject.cosmic_mining.resource_empty"),
                     layout.itemX(), gridY + 4, 0xFF7F8A92, false);
         } else {
-            for (int index = 0; index < itemCount; index++) {
+            int visibleCount = Math.min(itemCount - itemStart,
+                    layout.itemColumns() * RESOURCE_VISIBLE_ROWS);
+            for (int index = 0; index < visibleCount; index++) {
                 int iconX = layout.itemX() + index % layout.itemColumns() * RESOURCE_ICON_CELL;
                 int iconY = gridY + index / layout.itemColumns() * RESOURCE_ICON_CELL;
-                ItemStack stack = resourceItems.get(index);
                 drawResourceSlot(graphics, iconX, iconY);
-                graphics.renderItem(stack, iconX + 1, iconY + 1);
-                if (inside(mouseX, mouseY, iconX, iconY, RESOURCE_ICON_CELL, RESOURCE_ICON_CELL)) {
-                    hovered = new HoveredResource(stack, null);
+                int resourceIndex = itemStart + index;
+                if (resourceIndex < resourceItems.size()) {
+                    ItemStack stack = resourceItems.get(resourceIndex);
+                    DCPUiTheme.drawItemIcon(graphics, font, stack, iconX + 1, iconY + 1);
+                    if (inside(mouseX, mouseY, iconX, iconY, RESOURCE_ICON_CELL, RESOURCE_ICON_CELL)) {
+                        hovered = new HoveredResource(stack, null);
+                    }
+                } else {
+                    PlanetaryLightningResource lightning = lightningPreview.resources()
+                            .get(resourceIndex - resourceItems.size());
+                    renderLightningIcon(graphics, lightning, iconX + 1, iconY + 1);
+                    if (inside(mouseX, mouseY, iconX, iconY, RESOURCE_ICON_CELL, RESOURCE_ICON_CELL)) {
+                        hovered = new HoveredResource(ItemStack.EMPTY, null, lightning);
+                    }
                 }
             }
         }
@@ -297,11 +454,13 @@ public class CosmicMiningHubScreen extends Screen {
             graphics.drawString(font, Component.translatable("gui.dysoncubeproject.cosmic_mining.resource_empty"),
                     layout.fluidX(), gridY + 4, 0xFF7F8A92, false);
         } else {
-            for (int index = 0; index < fluidCount; index++) {
+            int visibleCount = Math.min(fluidCount - fluidStart,
+                    layout.fluidColumns() * RESOURCE_VISIBLE_ROWS);
+            for (int index = 0; index < visibleCount; index++) {
                 int iconX = layout.fluidX() + index % layout.fluidColumns() * RESOURCE_ICON_CELL;
                 int iconY = gridY + index / layout.fluidColumns() * RESOURCE_ICON_CELL;
-                Fluid fluid = resourceFluids.get(index);
                 drawResourceSlot(graphics, iconX, iconY);
+                Fluid fluid = resourceFluids.get(fluidStart + index);
                 renderFluidIcon(graphics, fluid, iconX + 1, iconY + 1);
                 if (inside(mouseX, mouseY, iconX, iconY, RESOURCE_ICON_CELL, RESOURCE_ICON_CELL)) {
                     hovered = new HoveredResource(ItemStack.EMPTY, fluid);
@@ -309,67 +468,137 @@ public class CosmicMiningHubScreen extends Screen {
             }
         }
 
-        if (hasMore && !expanded) {
+        hoveredResource = hovered;
+        if (layout.maxScrollRow() > 0) {
+            graphics.fill(layout.scrollTrackX(), layout.scrollTrackY(),
+                    layout.scrollTrackX() + RESOURCE_SCROLLBAR_WIDTH,
+                    layout.scrollTrackY() + layout.scrollTrackHeight(), 0xFF343B43);
+            int thumbColor = resourceScrollDragging
+                    || inside(mouseX, mouseY, layout.scrollTrackX() - 2, layout.thumbY(),
+                    RESOURCE_SCROLLBAR_WIDTH + 4, layout.thumbHeight())
+                    ? 0xFFFFD45E : 0xFF62BCEB;
+            graphics.fill(layout.scrollTrackX(), layout.thumbY(),
+                    layout.scrollTrackX() + RESOURCE_SCROLLBAR_WIDTH,
+                    layout.thumbY() + layout.thumbHeight(), thumbColor);
+            graphics.renderOutline(layout.scrollTrackX(), layout.thumbY(),
+                    RESOURCE_SCROLLBAR_WIDTH, layout.thumbHeight(), 0xFF11161A);
+        }
+        if (layout.totalRows() > RESOURCE_VISIBLE_ROWS) {
+            int pageCount = Math.max(1, layout.totalRows() - RESOURCE_VISIBLE_ROWS + 1);
             graphics.drawString(font,
-                    Component.translatable("gui.dysoncubeproject.cosmic_mining.resource_more"),
-                    layout.x() + 7, layout.y() + layout.height() - 13, 0xFFFFD45E, false);
+                    Component.translatable("gui.dysoncubeproject.cosmic_mining.resource_scroll",
+                            resourceScrollRow + 1, pageCount),
+                    layout.x() + 7, layout.y() + layout.height() - 14, 0xFFFFD45E, false);
         }
         graphics.pose().popPose();
-
-        if (hovered != null) {
-            if (!hovered.item().isEmpty()) {
-                graphics.renderComponentTooltip(font, Screen.getTooltipFromItem(minecraft, hovered.item()),
-                        mouseX, mouseY);
-            } else {
-                graphics.renderComponentTooltip(font, List.of(
-                        Component.translatable(hovered.fluid().getFluidType().getDescriptionId()),
-                        Component.translatable("gui.dysoncubeproject.cosmic_mining.resource_fluid_type")),
-                        mouseX, mouseY);
-            }
-        }
         return true;
     }
 
-    private ResourcePanelLayout resourcePanelLayout(int left, int top, int itemCount, int fluidCount,
-                                                     boolean showMore) {
-        int maxRows = Math.max(1, (height - 58 - (showMore ? 13 : 0)) / RESOURCE_ICON_CELL);
-        int maxColumns = Math.max(1, (width - 34) / (RESOURCE_ICON_CELL * 2));
-        int itemColumns = resourceColumns(itemCount, maxRows, maxColumns);
-        int fluidColumns = resourceColumns(fluidCount, maxRows, maxColumns);
-        int itemRows = Math.max(1, divideRoundUp(itemCount, itemColumns));
-        int fluidRows = Math.max(1, divideRoundUp(fluidCount, fluidColumns));
+    private void renderResourceTooltip(GuiGraphics graphics, HoveredResource hovered,
+                                       int mouseX, int mouseY) {
+        List<Component> tooltip;
+        if (hovered.lightning() != null) {
+            tooltip = List.of(hovered.lightning().displayName(),
+                    Component.translatable("gui.dysoncubeproject.cosmic_mining.lightning_stored",
+                            compactNumber(lightningPreview.stored(hovered.lightning()))),
+                    Component.translatable("gui.dysoncubeproject.cosmic_mining.lightning_legacy_stored",
+                            compactNumber(legacyLightningInventory)),
+                    Component.translatable("gui.dysoncubeproject.cosmic_mining.lightning_output"));
+        } else if (hovered.item().isEmpty()) {
+            tooltip = List.of(Component.translatable(hovered.fluid().getFluidType().getDescriptionId()),
+                    Component.literal(BuiltInRegistries.FLUID.getKey(hovered.fluid()).toString()));
+        } else {
+            tooltip = Screen.getTooltipFromItem(minecraft, hovered.item());
+        }
+        ResourcePanelLayout layout = resourcePanelLayout(0, 0,
+                leftResourceCount(), rightResourceCount());
+        TooltipPlacement.Bounds panel = new TooltipPlacement.Bounds(
+                panelLeft + Math.round(layout.x() * uiScale),
+                panelTop + Math.round(layout.y() * uiScale),
+                Math.round(layout.width() * uiScale),
+                Math.round(layout.height() * uiScale));
+        int lineWidth = Math.max(80, Math.min(300, width / 2 - 16));
+        List<net.minecraft.util.FormattedCharSequence> visualOrder = tooltip.stream()
+                .flatMap(line -> font.split(line, lineWidth).stream()).toList();
+        int estimatedWidth = visualOrder.stream().mapToInt(font::width).max().orElse(0) + 8;
+        int estimatedHeight = visualOrder.size() * (font.lineHeight + 2) + 8;
+        TooltipPlacement.Position estimatedPosition = TooltipPlacement.find(
+                width, height, panel, estimatedWidth, estimatedHeight);
+        if (estimatedPosition == null) return;
+        ClientTooltipPositioner positioner = (screenWidth, screenHeight, ignoredX, ignoredY,
+                                               tooltipWidth, tooltipHeight) -> {
+            TooltipPlacement.Position position = TooltipPlacement.find(screenWidth, screenHeight,
+                    panel, tooltipWidth, tooltipHeight);
+            return position == null
+                    ? new Vector2i(estimatedPosition.x(), estimatedPosition.y())
+                    : new Vector2i(position.x(), position.y());
+        };
+        graphics.renderTooltip(font, visualOrder, positioner, mouseX, mouseY);
+    }
+
+    private ResourcePanelLayout resourcePanelLayout(int left, int top, int itemCount, int fluidCount) {
+        int itemColumns = CosmicMiningHubResourceLayout.columns(
+                itemCount, RESOURCE_VISIBLE_ROWS, RESOURCE_MAX_COLUMNS, RESOURCE_DEFAULT_LIMIT);
+        int fluidColumns = CosmicMiningHubResourceLayout.columns(
+                fluidCount, RESOURCE_VISIBLE_ROWS, RESOURCE_MAX_COLUMNS, RESOURCE_DEFAULT_LIMIT);
+        int itemRows = CosmicMiningHubResourceLayout.rowCount(itemCount, itemColumns);
+        int fluidRows = CosmicMiningHubResourceLayout.rowCount(fluidCount, fluidColumns);
+        int totalRows = Math.max(itemRows, fluidRows);
+        int maxScrollRow = CosmicMiningHubResourceLayout.maxScrollRow(totalRows, RESOURCE_VISIBLE_ROWS);
+        resourceScrollRow = Math.max(0, Math.min(resourceScrollRow, maxScrollRow));
         Component itemHeading = Component.translatable("gui.dysoncubeproject.cosmic_mining.resource_items",
-                resourceItems.size());
-        Component fluidHeading = Component.translatable("gui.dysoncubeproject.cosmic_mining.resource_fluids",
-                resourceFluids.size());
+                leftResourceCount());
+        Component fluidHeading = rightResourceHeading();
         int itemWidth = Math.max(itemColumns * RESOURCE_ICON_CELL, font.width(itemHeading));
         int fluidWidth = Math.max(fluidColumns * RESOURCE_ICON_CELL, font.width(fluidHeading));
-        int panelWidth = 14 + itemWidth + 10 + fluidWidth;
-        int panelHeight = 32 + Math.max(itemRows, fluidRows) * RESOURCE_ICON_CELL + (showMore ? 13 : 0);
+        int panelWidth = 14 + itemWidth + 10 + fluidWidth + RESOURCE_SCROLLBAR_GUTTER;
+        int panelHeight = 32 + RESOURCE_VISIBLE_ROWS * RESOURCE_ICON_CELL + 13
+                + (totalRows > RESOURCE_VISIBLE_ROWS ? 13 : 0);
         int planetX = left + PLANET_X;
         int planetY = top + PLANET_Y;
-        int panelX = Math.max(4, Math.min(width - panelWidth - 4,
+        int panelX = Math.max(4, Math.min(GUI_WIDTH - panelWidth - 4,
                 planetX + PLANET_SIZE / 2 - panelWidth / 2));
         int below = planetY + PLANET_SIZE;
-        int panelY = below + panelHeight <= height - 4 ? below : Math.max(4, planetY - panelHeight);
+        int panelY = below + panelHeight <= GUI_HEIGHT - 4 ? below : Math.max(4, planetY - panelHeight);
         int itemX = panelX + 7;
+        int contentY = panelY + 19;
+        int scrollTrackY = contentY + 13;
+        int scrollTrackHeight = RESOURCE_VISIBLE_ROWS * RESOURCE_ICON_CELL;
+        int thumbHeight = CosmicMiningHubResourceLayout.thumbHeight(
+                scrollTrackHeight, totalRows, RESOURCE_VISIBLE_ROWS);
+        int scrollTrackX = panelX + panelWidth - 9;
+        int thumbY = CosmicMiningHubResourceLayout.thumbY(scrollTrackY, scrollTrackHeight,
+                thumbHeight, resourceScrollRow, maxScrollRow);
         return new ResourcePanelLayout(panelX, panelY, panelWidth, panelHeight, itemX,
-                itemX + itemWidth + 10, panelY + 19, itemColumns, fluidColumns);
-    }
-
-    private static int resourceColumns(int count, int maxRows, int maxColumns) {
-        if (count <= 0) return 1;
-        int preferred = Math.max(Math.min(RESOURCE_DEFAULT_LIMIT, count), divideRoundUp(count, maxRows));
-        return Math.max(1, Math.min(maxColumns, preferred));
-    }
-
-    private static int divideRoundUp(int value, int divisor) {
-        return value <= 0 ? 0 : (value + divisor - 1) / divisor;
+                itemX + itemWidth + 10, contentY, itemColumns, fluidColumns, totalRows,
+                scrollTrackX, scrollTrackY, scrollTrackHeight, thumbY, thumbHeight, maxScrollRow);
     }
 
     private static void drawResourceSlot(GuiGraphics graphics, int x, int y) {
         graphics.fill(x, y, x + RESOURCE_ICON_CELL, y + RESOURCE_ICON_CELL, 0xFF20262D);
         graphics.renderOutline(x, y, RESOURCE_ICON_CELL, RESOURCE_ICON_CELL, 0xFF65717B);
+    }
+
+    private int leftResourceCount() {
+        return resourceItems.size() + lightningPreview.resources().size();
+    }
+
+    private int rightResourceCount() {
+        return resourceFluids.size();
+    }
+
+    private Component rightResourceHeading() {
+        return Component.translatable("gui.dysoncubeproject.cosmic_mining.resource_fluids", resourceFluids.size());
+    }
+
+    static void renderLightningIcon(GuiGraphics graphics, PlanetaryLightningResource resource,
+                                            int x, int y) {
+        int color = resource == PlanetaryLightningResource.HIGH_VOLTAGE ? 0xFFFFD45E : 0xFFAE86FF;
+        graphics.fill(x + 7, y + 1, x + 12, y + 4, color);
+        graphics.fill(x + 5, y + 4, x + 10, y + 7, color);
+        graphics.fill(x + 3, y + 7, x + 12, y + 9, color);
+        graphics.fill(x + 7, y + 9, x + 11, y + 12, color);
+        graphics.fill(x + 5, y + 12, x + 9, y + 15, color);
     }
 
     private static void renderFluidIcon(GuiGraphics graphics, Fluid fluid, int x, int y) {
@@ -393,7 +622,7 @@ public class CosmicMiningHubScreen extends Screen {
         }
         ItemStack bucket = new ItemStack(fluid.getBucket());
         if (!bucket.isEmpty()) {
-            graphics.renderItem(bucket, x, y);
+            DCPUiTheme.drawItemIcon(graphics, Minecraft.getInstance().font, bucket, x, y);
         } else {
             graphics.fill(x, y, x + 16, y + 16, fluid == Fluids.LAVA ? 0xFFD96228 : 0xFF397DCE);
         }
@@ -409,7 +638,7 @@ public class CosmicMiningHubScreen extends Screen {
             graphics.renderOutline(slotX, slotY, 18, 18, 0xFF65717B);
             ItemStack stack = inventory[slot];
             if (!stack.isEmpty()) {
-                graphics.renderItem(stack, slotX + 1, slotY + 1);
+                DCPUiTheme.drawItemIcon(graphics, font, stack, slotX + 1, slotY + 1);
             }
         }
     }
@@ -419,13 +648,12 @@ public class CosmicMiningHubScreen extends Screen {
         int y = top + 28;
         int panelWidth = 152;
         int panelHeight = 128;
-        graphics.fill(x, y, x + panelWidth, y + panelHeight, 0xFF18232B);
-        graphics.renderOutline(x, y, panelWidth, panelHeight, 0xFF397F9E);
+        DCPUiTheme.drawCard(graphics, x, y, panelWidth, panelHeight, DCPUiTheme.BLUE);
 
         Component heading = Component.translatable("gui.dysoncubeproject.cosmic_mining.star_tier",
                 starTier, Component.translatable("gui.dysoncubeproject.cosmic_mining.tier." + starTierId));
-        graphics.drawString(font, font.split(heading, panelWidth - 12).getFirst(), x + 6, y + 8,
-                0xFF62BCEB, false);
+        DCPUiTheme.drawFitted(graphics, font, heading, x + 6, y + 8, panelWidth - 12,
+                DCPUiTheme.CYAN);
         drawTierLine(graphics, x + 6, y + 30,
                 starTier == 16
                         ? Component.translatable("gui.dysoncubeproject.cosmic_mining.tier_mass_unlimited",
@@ -446,7 +674,7 @@ public class CosmicMiningHubScreen extends Screen {
     }
 
     private void drawTierLine(GuiGraphics graphics, int x, int y, Component text, int color) {
-        graphics.drawString(font, font.split(text, 140).getFirst(), x, y, color, false);
+        DCPUiTheme.drawFitted(graphics, font, text, x, y, 140, color);
     }
 
     private void drawFluid(GuiGraphics graphics, int left, int top) {
@@ -464,71 +692,101 @@ public class CosmicMiningHubScreen extends Screen {
         graphics.drawString(font, amount, x + (96 - font.width(amount)) / 2, y + 25, 0xFFFFFFFF, true);
     }
 
-    private void renderInventoryTooltip(GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
+    private void renderInventoryTooltip(GuiGraphics graphics, int left, int top,
+                                        int localMouseX, int localMouseY,
+                                        int tooltipMouseX, int tooltipMouseY) {
         for (int slot = 0; slot < inventory.length; slot++) {
             int slotX = left + SLOT_START_X + (slot % 3) * SLOT_SIZE;
             int slotY = top + SLOT_START_Y + (slot / 3) * SLOT_SIZE;
             ItemStack stack = inventory[slot];
-            if (!stack.isEmpty() && inside(mouseX, mouseY, slotX, slotY, 18, 18)) {
+            if (!stack.isEmpty() && inside(localMouseX, localMouseY, slotX, slotY, 18, 18)) {
                 List<Component> tooltip = new java.util.ArrayList<>(Screen.getTooltipFromItem(minecraft, stack));
                 tooltip.add(Component.translatable("gui.dysoncubeproject.cosmic_mining.tooltip.amount",
                         itemAmounts[slot]));
-                graphics.renderComponentTooltip(font, tooltip, mouseX, mouseY);
+                graphics.renderComponentTooltip(font, tooltip, tooltipMouseX, tooltipMouseY);
                 return;
             }
         }
     }
 
-    private void renderFluidTooltip(GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
+    private void renderFluidTooltip(GuiGraphics graphics, int left, int top,
+                                    int localMouseX, int localMouseY,
+                                    int tooltipMouseX, int tooltipMouseY) {
         int x = left + 316;
         int y = top + 190;
         int height = 58;
-        if (inside(mouseX, mouseY, x, y, 96, height)) {
+        if (inside(localMouseX, localMouseY, x, y, 96, height)) {
             Component fluidName = fluidId.isEmpty() ? Component.translatable("gui.dysoncubeproject.cosmic_mining.empty")
                     : Component.translatable(BuiltInRegistries.FLUID.get(ResourceLocation.parse(fluidId))
                     .getFluidType().getDescriptionId());
             graphics.renderComponentTooltip(font, List.of(fluidName,
                     Component.translatable("gui.dysoncubeproject.cosmic_mining.tooltip.amount_mb", fluidAmount),
-                    Component.translatable("gui.dysoncubeproject.cosmic_mining.tooltip.fluid")), mouseX, mouseY);
+                    Component.translatable("gui.dysoncubeproject.cosmic_mining.tooltip.fluid")),
+                    tooltipMouseX, tooltipMouseY);
         }
     }
 
-    private void renderLineTooltips(GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
-        tooltipLine(graphics, mouseX, mouseY, left + 14, top + 28, 204,
+    private void renderLineTooltips(GuiGraphics graphics, int left, int top,
+                                    int localMouseX, int localMouseY,
+                                    int tooltipMouseX, int tooltipMouseY) {
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 14, top + 28, 204,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.target");
-        tooltipLine(graphics, mouseX, mouseY, left + 14, top + 42, 260,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 14, top + 42, 260,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.mass");
-        tooltipLine(graphics, mouseX, mouseY, left + 14, top + 56, 204,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 14, top + 56, 204,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.abundance");
-        tooltipLine(graphics, mouseX, mouseY, left + 14, top + 70, 204,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 14, top + 70, 204,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.status");
-        tooltipLine(graphics, mouseX, mouseY, left + 14, top + 92, 204,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 14, top + 92, 204,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.energy");
-        tooltipLine(graphics, mouseX, mouseY, left + 14, top + 106, 204,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 14, top + 106, 204,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.external_energy");
-        tooltipLine(graphics, mouseX, mouseY, left + 14, top + 120, 204,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 14, top + 120, 204,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.energy_cost");
-        tooltipLine(graphics, mouseX, mouseY, left + 14, top + 170, 204,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 14, top + 190, 204,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.zero_count");
-        tooltipLine(graphics, mouseX, mouseY, left + 14, top + 184, 204,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 14, top + 204, 204,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.efficiency");
-        tooltipLine(graphics, mouseX, mouseY, left + 14, top + 198, 204,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 14, top + 218, 204,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.effective_power");
-        tooltipLine(graphics, mouseX, mouseY, left + 14, top + 212, 204,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 14, top + 232, 204,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.multiplier");
-        tooltipLine(graphics, mouseX, mouseY, left + 382, top + 28, 152,
+        if (botaniaManaAvailable || !"0".equals(botaniaManaBuffer)) {
+            tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                    left + 14, top + 244, 204,
+                    "gui.dysoncubeproject.cosmic_mining.tooltip.botania_mana");
+        }
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 382, top + 28, 152,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.star_tier");
-        tooltipLine(graphics, mouseX, mouseY, left + 382, top + 56, 152,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 382, top + 56, 152,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.tier_mass_range");
-        tooltipLine(graphics, mouseX, mouseY, left + 382, top + 74, 152,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 382, top + 74, 152,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.tier_energy_multiplier");
-        tooltipLine(graphics, mouseX, mouseY, left + 382, top + 92, 152,
+        tooltipLine(graphics, localMouseX, localMouseY, tooltipMouseX, tooltipMouseY,
+                left + 382, top + 92, 152,
                 "gui.dysoncubeproject.cosmic_mining.tooltip.tier_energy_cost");
     }
 
-    private void tooltipLine(GuiGraphics graphics, int mouseX, int mouseY, int x, int y, int width, String key) {
-        if (inside(mouseX, mouseY, x, y, width, 12)) {
-            graphics.renderComponentTooltip(font, List.of(Component.translatable(key)), mouseX, mouseY);
+    private void tooltipLine(GuiGraphics graphics, int localMouseX, int localMouseY,
+                             int tooltipMouseX, int tooltipMouseY,
+                             int x, int y, int width, String key) {
+        if (inside(localMouseX, localMouseY, x, y, width, 12)) {
+            graphics.renderComponentTooltip(font, List.of(Component.translatable(key)),
+                    tooltipMouseX, tooltipMouseY);
         }
     }
 
@@ -544,7 +802,8 @@ public class CosmicMiningHubScreen extends Screen {
             ResourceLocation id = ResourceLocation.tryParse(fields[0]);
             if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) continue;
             itemAmounts[slot] = fields.length > 1 ? fields[1] : "1";
-            inventory[slot] = new ItemStack(BuiltInRegistries.ITEM.get(id), 1);
+            ItemStack stack = DCPUiTheme.resolveItemStack(id);
+            inventory[slot] = stack.isEmpty() ? ItemStack.EMPTY : stack.copyWithCount(1);
         }
     }
 
@@ -563,19 +822,19 @@ public class CosmicMiningHubScreen extends Screen {
 
     private static List<ItemStack> parseResourceItems(String snapshot) {
         if (snapshot == null || snapshot.isEmpty()) return List.of();
-        List<ItemStack> parsed = new ArrayList<>();
+        java.util.LinkedHashMap<ResourceLocation, ItemStack> parsed = new java.util.LinkedHashMap<>();
         for (String value : snapshot.split(";")) {
             ResourceLocation id = ResourceLocation.tryParse(value);
-            if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) continue;
-            ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(id));
-            if (!stack.isEmpty()) parsed.add(stack);
+            if (id == null) continue;
+            ItemStack stack = DCPUiTheme.resolveItemStack(id);
+            if (!stack.isEmpty()) parsed.putIfAbsent(id, stack);
         }
-        return List.copyOf(parsed);
+        return List.copyOf(parsed.values());
     }
 
     private static List<Fluid> parseResourceFluids(String snapshot) {
         if (snapshot == null || snapshot.isEmpty()) return List.of();
-        List<Fluid> parsed = new ArrayList<>();
+        java.util.LinkedHashSet<Fluid> parsed = new java.util.LinkedHashSet<>();
         for (String value : snapshot.split(";")) {
             ResourceLocation id = ResourceLocation.tryParse(value);
             if (id == null || !BuiltInRegistries.FLUID.containsKey(id)) continue;
@@ -585,8 +844,8 @@ public class CosmicMiningHubScreen extends Screen {
         return List.copyOf(parsed);
     }
 
-    private static String abundance(PlanetType type) {
-        return BigDecimal.valueOf(type.abundanceBasisPoints()).movePointLeft(4)
+    private static String abundance(PlanetDefinition definition) {
+        return BigDecimal.valueOf(definition.abundanceBasisPoints()).movePointLeft(4)
                 .setScale(4, RoundingMode.HALF_UP).toPlainString();
     }
 
@@ -617,7 +876,17 @@ public class CosmicMiningHubScreen extends Screen {
     }
 
     private void drawLine(GuiGraphics graphics, int x, int y, Component text, int color) {
-        graphics.drawString(font, font.split(text, 214).getFirst(), x, y, color, false);
+        DCPUiTheme.drawFitted(graphics, font, text, x, y, 198, color);
+    }
+
+    private double remainingProgressRatio() {
+        try {
+            double percent = Double.parseDouble(remainingPercent.replace("%", "").trim());
+            if (!Double.isFinite(percent)) return 0.0D;
+            return Math.max(0.0D, Math.min(1.0D, percent / 100.0D));
+        } catch (NumberFormatException ignored) {
+            return 0.0D;
+        }
     }
 
     private int statusColor() {
@@ -675,8 +944,32 @@ public class CosmicMiningHubScreen extends Screen {
         }
     }
 
+    private void updateEnergySourceButton() {
+        if (energySourceButton == null) return;
+        String[] ids = energySources == null || energySources.isBlank()
+                ? new String[0] : energySources.split(";");
+        int selectedIndex = java.util.Arrays.asList(ids).indexOf(energySourceId);
+        if (selectedIndex < 0) selectedIndex = 0;
+        Component label = ids.length == 0
+                ? Component.translatable("gui.dysoncubeproject.energy_source.none")
+                : Component.translatable("gui.dysoncubeproject.energy_source.named",
+                        selectedIndex + 1, ids.length);
+        energySourceButton.setMessage(label);
+        energySourceButton.active = ids.length > 0;
+        energySourceButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                Component.translatable("gui.dysoncubeproject.energy_source.next")
+                        .append(Component.literal(ids.length == 0 ? "" : "\n" + ids[selectedIndex]))));
+    }
+
+    private void openAE2Settings() {
+        if (latestPacket != null) minecraft.setScreen(new CosmicMiningAE2Screen(this, latestPacket));
+    }
+
     private void send(String action, String value, int slot) {
-        DysonCubeProject.NETWORK.sendToServer(new ServerboundCosmicMiningHubPacket(blockPos, action, value, slot));
+        long requestId = "refresh".equals(action)
+                ? snapshotState.refreshRequest() : snapshotState.beginRequest();
+        DysonCubeProject.NETWORK.sendToServer(new ServerboundCosmicMiningHubPacket(
+                blockPos, action, value, slot, "", requestId));
     }
 
     private static boolean inside(int mouseX, int mouseY, int x, int y, int width, int height) {
@@ -685,17 +978,92 @@ public class CosmicMiningHubScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        int left = (width - GUI_WIDTH) / 2;
-        int top = (height - GUI_HEIGHT) / 2;
+        updateLayout();
+        int mouseLocalX = localMouseX(mouseX);
+        int mouseLocalY = localMouseY(mouseY);
+        ResourcePanelLayout resourceLayout = resourcePanelLayout(0, 0,
+                leftResourceCount(), rightResourceCount());
+        boolean overPlanet = inside(mouseLocalX, mouseLocalY, PLANET_X, PLANET_Y,
+                PLANET_SIZE, PLANET_SIZE);
+        boolean overPanel = inside(mouseLocalX, mouseLocalY, resourceLayout.x(), resourceLayout.y(),
+                resourceLayout.width(), resourceLayout.height());
+        if (button == 0 && overPanel) {
+            if (resourceLayout.maxScrollRow() > 0
+                    && inside(mouseLocalX, mouseLocalY, resourceLayout.scrollTrackX() - 2,
+                    resourceLayout.scrollTrackY(), RESOURCE_SCROLLBAR_WIDTH + 4,
+                    resourceLayout.scrollTrackHeight())) {
+                boolean onThumb = inside(mouseLocalX, mouseLocalY, resourceLayout.scrollTrackX() - 2,
+                        resourceLayout.thumbY(), RESOURCE_SCROLLBAR_WIDTH + 4,
+                        resourceLayout.thumbHeight());
+                resourceScrollDragOffset = onThumb
+                        ? mouseLocalY - resourceLayout.thumbY() : resourceLayout.thumbHeight() / 2;
+                resourceScrollDragging = true;
+                updateResourceScrollFromMouse(mouseLocalY, resourceLayout);
+            }
+            return true;
+        }
         for (int slot = 0; slot < inventory.length; slot++) {
-            int slotX = left + SLOT_START_X + (slot % 3) * SLOT_SIZE;
-            int slotY = top + SLOT_START_Y + (slot / 3) * SLOT_SIZE;
-            if (inside((int) mouseX, (int) mouseY, slotX, slotY, 18, 18)) {
+            int slotX = SLOT_START_X + (slot % 3) * SLOT_SIZE;
+            int slotY = SLOT_START_Y + (slot / 3) * SLOT_SIZE;
+            if (inside(mouseLocalX, mouseLocalY, slotX, slotY, 18, 18)) {
                 send("extract", "", slot);
                 return true;
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (resourceScrollDragging && button == 0) {
+            updateLayout();
+            ResourcePanelLayout layout = resourcePanelLayout(0, 0,
+                    leftResourceCount(), rightResourceCount());
+            updateResourceScrollFromMouse(localMouseY(mouseY), layout);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    private void updateResourceScrollFromMouse(int mouseY, ResourcePanelLayout layout) {
+        resourceScrollRow = CosmicMiningHubResourceLayout.scrollRowAt(mouseY,
+                layout.scrollTrackY(), layout.scrollTrackHeight(), layout.thumbHeight(),
+                resourceScrollDragOffset, layout.maxScrollRow());
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && resourceScrollDragging) {
+            resourceScrollDragging = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public void removed() {
+        resourceScrollDragging = false;
+        super.removed();
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
+        updateLayout();
+        int mouseLocalX = localMouseX(mouseX);
+        int mouseLocalY = localMouseY(mouseY);
+        ResourcePanelLayout normalLayout = resourcePanelLayout(0, 0,
+                leftResourceCount(), rightResourceCount());
+        boolean overPlanet = inside(mouseLocalX, mouseLocalY, PLANET_X, PLANET_Y,
+                PLANET_SIZE, PLANET_SIZE);
+        boolean overPanel = inside(mouseLocalX, mouseLocalY, normalLayout.x(), normalLayout.y(),
+                normalLayout.width(), normalLayout.height());
+        if (deltaY != 0.0D && (overPlanet || overPanel)) {
+            int maximum = normalLayout.maxScrollRow();
+            resourceScrollRow = Math.max(0, Math.min(maximum,
+                    resourceScrollRow + (deltaY < 0.0D ? 1 : -1)));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, deltaX, deltaY);
     }
 
     @Override
@@ -725,10 +1093,15 @@ public class CosmicMiningHubScreen extends Screen {
     }
 
     private record ResourcePanelLayout(int x, int y, int width, int height, int itemX, int fluidX,
-                                       int contentY, int itemColumns, int fluidColumns) {
+                                       int contentY, int itemColumns, int fluidColumns, int totalRows,
+                                       int scrollTrackX, int scrollTrackY, int scrollTrackHeight,
+                                       int thumbY, int thumbHeight, int maxScrollRow) {
     }
 
-    private record HoveredResource(ItemStack item, Fluid fluid) {
+    private record HoveredResource(ItemStack item, Fluid fluid, PlanetaryLightningResource lightning) {
+        private HoveredResource(ItemStack item, Fluid fluid) {
+            this(item, fluid, null);
+        }
     }
 }
 

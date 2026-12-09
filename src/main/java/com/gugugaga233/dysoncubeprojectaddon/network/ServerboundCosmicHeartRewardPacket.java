@@ -1,7 +1,7 @@
 package com.gugugaga233.dysoncubeprojectaddon.network;
 
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.CosmicHeart;
-import com.gugugaga233.dysoncubeprojectaddon.overhaul.CosmicHeartRewardCount;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.CosmicHeartRewardPlanCodec;
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.FluxMath8;
 import com.gugugaga233.dysoncubeprojectaddon.DysonCubeProject;
 import com.gugugaga233.dysoncubeprojectaddon.world.DysonSphereProgressSavedData;
@@ -12,9 +12,9 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import sonar.fluxnetworks.api.energy.AbsoluteInteger;
 
 /**
- * 客户端 → 服务端：寰宇之心规则选择
+ * 客户端 → 服务端：寰宇之心手动结算
  *
- * The comma-separated plan allocates current and future completed-heart rewards.
+ * The semicolon-separated allocation is applied only after the player clicks Settle.
  */
 public class ServerboundCosmicHeartRewardPacket extends Message {
     public String rewardPlan;
@@ -44,7 +44,8 @@ public class ServerboundCosmicHeartRewardPacket extends Message {
             }
 
             AbsoluteInteger[] counts = parsePlan(
-                    rewardPlan, CosmicHeart.RuleModification.values().length);
+                    rewardPlan, CosmicHeart.RuleModification.values().length,
+                    heart.getBatchCountExact());
             if (counts == null || !heart.setRewardPlan(counts)) {
                 DysonCubeProject.endCosmicHeartSelection(player);
                 player.displayClientMessage(
@@ -73,21 +74,9 @@ public class ServerboundCosmicHeartRewardPacket extends Message {
         });
     }
 
-    private static AbsoluteInteger[] parsePlan(String serialized, int size) {
-        if (serialized == null) return null;
-        String[] parts = serialized.split(";", -1);
-        if (parts.length != size) return null;
-        AbsoluteInteger[] result = new AbsoluteInteger[size];
-        try {
-            for (int i = 0; i < size; i++) result[i] = parseCount(parts[i]);
-        } catch (IllegalArgumentException exception) {
-            return null;
-        }
-        return result;
-    }
-
-    private static AbsoluteInteger parseCount(String input) {
-        return CosmicHeartRewardCount.parseAbsoluteInteger(input);
+    private static AbsoluteInteger[] parsePlan(String serialized, int size,
+                                               AbsoluteInteger exactBatchCount) {
+        return CosmicHeartRewardPlanCodec.parse(serialized, size, exactBatchCount);
     }
 }
 

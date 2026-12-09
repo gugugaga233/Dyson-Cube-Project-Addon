@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "ae2:item/crafting_pattern",
+    "layer1": "dysoncubeproject_addon:part/dyson_ae_terminal_bright"
+  }
+}

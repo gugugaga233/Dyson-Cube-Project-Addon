@@ -1,0 +1,27 @@
+{
+  "conditions": [
+    {
+      "type": "forge:item_exists",
+      "item": "dysoncubeproject:beam_package"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "item": "dysoncubeproject:beam"
+    },
+    "I": {
+      "tag": "forge:storage_blocks/copper"
+    }
+  },
+  "pattern": [
+    " G ",
+    "GIG",
+    " G "
+  ],
+  "result": {
+    "count": 1,
+    "item": "dysoncubeproject:beam_package"
+  }
+}

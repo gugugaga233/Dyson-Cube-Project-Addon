@@ -1,0 +1,13 @@
+{
+  "neoforge:conditions": [{"type": "neoforge:mod_loaded", "modid": "ae2"}],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["DCD", "STS", "DCD"],
+  "key": {
+    "C": {"item": "ae2:engineering_processor"},
+    "D": {"tag": "c:gems/diamond"},
+    "S": {"item": "dysoncubeproject:solar_sail"},
+    "T": {"item": "ae2:pattern_encoding_terminal"}
+  },
+  "result": {"id": "dysoncubeproject:dyson_pattern_encoding_terminal", "count": 1}
+}

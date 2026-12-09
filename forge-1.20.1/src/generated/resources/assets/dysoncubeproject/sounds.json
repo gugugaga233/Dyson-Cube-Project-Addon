@@ -1,0 +1,18 @@
+{
+  "railgun": {
+    "category": "block",
+    "sounds": [
+      "dysoncubeproject:railgun"
+    ],
+    "stream": true,
+    "subtitle": "dysoncubeproject.subtitle.railgun"
+  },
+  "ray": {
+    "category": "block",
+    "sounds": [
+      "dysoncubeproject:ray"
+    ],
+    "stream": true,
+    "subtitle": "dysoncubeproject.subtitle.ray"
+  }
+}

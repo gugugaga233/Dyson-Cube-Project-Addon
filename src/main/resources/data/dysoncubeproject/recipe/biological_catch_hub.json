@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["NSN", "CEC", "NNN"],
+  "key": {
+    "N": { "item": "minecraft:nether_star" },
+    "S": { "item": "minecraft:spawner" },
+    "C": { "item": "dysoncubeproject:cosmic_mining_hub" },
+    "E": { "item": "minecraft:ender_eye" }
+  },
+  "result": { "id": "dysoncubeproject:biological_catch_hub", "count": 1 }
+}

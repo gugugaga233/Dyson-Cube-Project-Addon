@@ -39,12 +39,15 @@ extends LanguageProvider {
         this.add(DCPContent.Items.COMPRESSED_IRON_BLOCK.get(), "Compressed Iron Block");
         this.add(DCPContent.Items.COMPRESSED_GOLD_BLOCK.get(), "Compressed Gold Block");
         this.add(DCPContent.Items.COMPRESSED_NETHERITE_BLOCK.get(), "Compressed Netherite Block");
+        this.add(DCPContent.Items.DYSON_GUIDEBOOK.get(), "Dyson Cosmic Guidebook");
+        this.add("item.dysoncubeproject.dyson_guidebook.hint", "Right-click to open the Dyson Cosmic Guide");
         this.add("gui.dysoncubeproject.dyson_information", "Dyson Information");
         this.add("gui.dysoncubeproject.progress", "Progress: %s%%");
         this.add("gui.dysoncubeproject.power_gen", "Power Gen: %s FE");
-        this.add("gui.dysoncubeproject.power_con", "Power Con: %s FE");
+        this.add("gui.dysoncubeproject.power_con", "Energy consumed (last 20 ticks): %s FE");
+        this.add("jei.dysoncubeproject.category.dyson_cells", "Dyson Storage Cell Recipes");
         this.add("gui.dysoncubeproject.beams", "Beams: %s");
-        this.add("gui.dysoncubeproject.sails", "Sails: %s/%s");
+        this.add("gui.dysoncubeproject.sails", "Sails: %s");
         this.add("gui.dysoncubeproject.needs_more_beams", "Needs more beams");
         this.add("gui.dysoncubeproject.subscribe", "Subscribe to this sphere");
         this.add("tooltip.dysoncubeproject.contains_solar_sails", "Contains %s solar sail(s)");
@@ -56,5 +59,4 @@ extends LanguageProvider {
         this.add(item, WordUtils.capitalize(BuiltInRegistries.ITEM.getKey(item).getPath().replace("_", " ")));
     }
 }
-
 

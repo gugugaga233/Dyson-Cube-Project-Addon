@@ -18,6 +18,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import sonar.fluxnetworks.api.energy.AbsoluteInteger;
+import sonar.fluxnetworks.api.energy.BigNumber;
 
 final class MiningPortMEStorage implements MEStorage {
     // Leave headroom for AE2 to aggregate this window with ordinary cells without overflowing long.
@@ -46,7 +47,7 @@ final class MiningPortMEStorage implements MEStorage {
     public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
         MEStorage.checkPreconditions(what, amount, mode, source);
         CosmicMiningHubBlockEntity hub = hubSupplier.get();
-        if (hub == null || what.hasComponents()) return 0;
+        if (hub == null || DysonStorageCellRules.hasCustomComponents(what)) return 0;
 
         AbsoluteMiningInventory inventory = hub.getAbsoluteMiningInventory();
         ResourceLocation id;
@@ -76,16 +77,23 @@ final class MiningPortMEStorage implements MEStorage {
             if (visible <= 0) continue;
             if (kind == Kind.ITEM) {
                 Item item = BuiltInRegistries.ITEM.get(entry.id());
-                if (item != null) out.add(AEItemKey.of(item), visible);
+                AEItemKey key = item == null ? null : AEItemKey.of(item);
+                if (key != null) out.add(key, visible);
             } else {
                 Fluid fluid = BuiltInRegistries.FLUID.get(entry.id());
-                if (fluid != null && fluid != Fluids.EMPTY) out.add(AEFluidKey.of(fluid), visible);
+                AEFluidKey key = fluid == null || fluid == Fluids.EMPTY ? null : AEFluidKey.of(fluid);
+                if (key != null) out.add(key, visible);
             }
         }
     }
 
-    static long quote(AbsoluteInteger amount) {
-        return amount == null ? 0 : FluxMath8.quoteChunk(amount, OPERATIONAL_WINDOW);
+    static long quote(BigNumber amount) {
+        if (amount == null || amount.signum() <= 0) return 0;
+        BigNumber limit = BigNumber.valueOf(OPERATIONAL_WINDOW);
+        long quoted = amount.compareTo(limit) >= 0 ? OPERATIONAL_WINDOW
+                : Math.max(0L, amount.getEnergyStoredLong());
+        return quoted > 0 && BigNumber.isWithinPrecision(amount, BigNumber.valueOf(quoted))
+                ? quoted : 0;
     }
 
     @Override

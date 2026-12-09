@@ -25,11 +25,14 @@ public class ClientboundOpenDysonHubPacket extends Message {
     public String storedEnergyDisplay;
     public String powerCalculation;
     public String storedEnergyCalculation;
+    public long blockPos;
+    public String energySourceId;
+    public String energySources;
 
     public ClientboundOpenDysonHubPacket() {
         this("", 0, 0, "0", "SINGLE_STAR", "100", "5000", false,
                 false, "0", false, 0, false, "0", "0",
-                "0 / 0", "0 / 0", "0", "0", "0", "0");
+                "0 / 0", "0 / 0", "0", "0", "0", "0", 0L, "", "");
     }
 
     public ClientboundOpenDysonHubPacket(
@@ -53,7 +56,10 @@ public class ClientboundOpenDysonHubPacket extends Message {
             String powerDisplay,
             String storedEnergyDisplay,
             String powerCalculation,
-            String storedEnergyCalculation
+            String storedEnergyCalculation,
+            long blockPos,
+            String energySourceId,
+            String energySources
     ) {
         this.serializedStar = serializedStar;
         this.totalPower = totalPower;
@@ -76,6 +82,9 @@ public class ClientboundOpenDysonHubPacket extends Message {
         this.storedEnergyDisplay = storedEnergyDisplay;
         this.powerCalculation = powerCalculation;
         this.storedEnergyCalculation = storedEnergyCalculation;
+        this.blockPos = blockPos;
+        this.energySourceId = energySourceId == null ? "" : energySourceId;
+        this.energySources = energySources == null ? "" : energySources;
     }
 
     @Override

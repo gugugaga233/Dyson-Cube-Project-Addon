@@ -28,7 +28,7 @@ final class OreProcessingMEStorage implements MEStorage {
     @Override
     public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
         MEStorage.checkPreconditions(what, amount, mode, source);
-        if (!(what instanceof AEItemKey itemKey) || what.hasComponents()) return 0;
+        if (!(what instanceof AEItemKey itemKey) || DysonStorageCellRules.hasCustomComponents(what)) return 0;
         long extracted = hub.getProductInventory().extractItem(
                 itemKey.getId(), amount, mode == Actionable.SIMULATE);
         if (mode == Actionable.MODULATE && extracted > 0) hub.markExternalOutputChanged();
@@ -41,7 +41,8 @@ final class OreProcessingMEStorage implements MEStorage {
             long visible = MiningPortMEStorage.quote(entry.amount());
             if (visible <= 0) continue;
             Item item = BuiltInRegistries.ITEM.get(entry.id());
-            if (item != null) out.add(AEItemKey.of(item), visible);
+            AEItemKey key = item == null ? null : AEItemKey.of(item);
+            if (key != null) out.add(key, visible);
         }
     }
 

@@ -21,18 +21,42 @@ class NumberUtilsTest {
     }
 
     @Test
+    void formatsUpgradeLevelsInScientificNotationPastIntMax() {
+        assertEquals("2.1475E9", NumberUtils.getScientificInteger("2147483647"));
+        assertEquals("2.1475E9", NumberUtils.getScientificInteger("2147483648"));
+    }
+
+    @Test
     void keepsExactLargeAmountSeparateFromAeSlotAmount() {
         AbsoluteInteger value = AbsoluteInteger.parse("1000000000000000000000000");
 
         assertEquals("1E24", NumberUtils.getScientificInteger(value));
         assertEquals("1E24", NumberUtils.getAeCompactAmount(value));
     }
+
+    @Test
+    void keepsAeSlotAmountShortWhileExactTooltipCanStayDetailed() {
+        BigNumber value = BigNumber.scientific("1.234567", "450000");
+
+        assertEquals("1.2346E450000", NumberUtils.getAeCompactAmount(value.toDisplayString()));
+        assertEquals("1.2346E450000", NumberUtils.getCompactBigNumber(value));
+    }
     @Test
     void compactsHugeEnergyWithoutDroppingExponent() {
         BigNumber energy = BigNumber.scientific("1.234567890123456789", "450000");
 
-        assertEquals("1.23456789E450000", NumberUtils.getCompactBigNumber(energy));
-        assertEquals("1.23456789E450000", NumberUtils.getFormatedBigNumber(energy));
+        assertEquals("1.2346E450000", NumberUtils.getCompactBigNumber(energy));
+        assertEquals("1.2346E450000", NumberUtils.getFormatedBigNumber(energy));
+    }
+
+    @Test
+    void formatsFluxEnergyWithEnglishUnitsAndFourDecimals() {
+        assertEquals("4.32K", NumberUtils.getFormatedBigNumber(
+                BigNumber.scientific("4.32", "3")));
+        assertEquals("8.3333M", NumberUtils.getFormatedBigNumber(
+                BigNumber.scientific("8.333334", "6")));
+        assertEquals("1Uc", NumberUtils.getFormatedBigNumber(
+                BigNumber.scientific("1", "306")));
     }
 
     @Test
@@ -84,8 +108,8 @@ class NumberUtilsTest {
                 "5.8012448129723429130797169411635944748933049897405429",
                 0, 526, 2_488_126_415_135_961L);
 
-        assertEquals("1E(8.469714182E9990)", NumberUtils.getCompactBigNumber(energy));
-        assertEquals("5.801244813 x 10^(2488126415135961 x 2^33138)",
+        assertEquals("1E(8.4697E9990)", NumberUtils.getCompactBigNumber(energy));
+        assertEquals("5.8012 x 10^(2488126415135961 x 2^33138)",
                 NumberUtils.getCompactBigNumberStorageCalculation(energy));
     }
 
@@ -108,9 +132,15 @@ class NumberUtilsTest {
     }
 
     @Test
-    void decimalGuiFormattingUsesTenSignificantDigitsOnly() {
-        assertEquals("1.23456789E+450000",
+    void decimalGuiFormattingUsesFiveSignificantDigitsOnly() {
+        assertEquals("1.2346E+450000",
                 NumberUtils.getCompactDecimal("1.234567890123456789E450000"));
+    }
+
+    @Test
+    void shortensLongScientificMantissasForChatAndGui() {
+        assertEquals("3.1705E100",
+                NumberUtils.compactBigNumberDisplay("3.1704700E100 FE"));
     }
 
     @Test
@@ -148,6 +178,15 @@ class NumberUtilsTest {
 
         assertTrue(display.length() < 64);
         assertTrue(display.startsWith("10E+"));
+    }
+
+    @Test
+    void doesNotUseEllipsisForLargeAbsoluteCalculations() {
+        String display = NumberUtils.getCompactAbsoluteCalculation(
+                "123456789012345678901234567890 x 2^24879271184");
+
+        assertTrue(!display.endsWith("..."));
+        assertTrue(display.contains("E") || display.contains("x 2^"));
     }
 }
 

@@ -4,7 +4,7 @@ license = "MIT"
 
 [[mods]]
 modId = "dysoncubeproject_addon"
-version = "1.0.23"
+version = "${mod_version}"
 displayName = "Dyson Cube Project Addon"
 logoFile = "dysoncubeproject_addon.png"
 authors = "Buuz135, gugugaga233"
@@ -13,6 +13,24 @@ stellar progression, cosmic mining, ore processing, AE2 integration and the Cosm
 
 [[mixins]]
 config = "dysoncubeproject_addon.mixins.json"
+
+[[mixins]]
+config = "dysoncubeproject_addon_watut.mixins.json"
+
+[[mixins]]
+config = "dysoncubeproject_addon_fancymenu.mixins.json"
+
+[[mixins]]
+config = "dysoncubeproject_addon_railways.mixins.json"
+
+[[mixins]]
+config = "dysoncubeproject_addon_auroral.mixins.json"
+
+[[mixins]]
+config = "dysoncubeproject_addon_ae2.mixins.json"
+
+[[mixins]]
+config = "dysoncubeproject_addon_aelis.mixins.json"
 
 [[dependencies."dysoncubeproject_addon"]]
 modId = "neoforge"
@@ -47,7 +65,21 @@ side = "BOTH"
 modId = "fluxnetworks"
 type = "required"
 reason = "Arbitrary-precision energy uses the Flux Networks 8.0.0 API."
-versionRange = "[8.0.0,8.1)"
+versionRange = "[8.0.0,8.0.1)"
+ordering = "AFTER"
+side = "BOTH"
+
+# The arbitrary-precision API (BigNumber, AbsoluteInteger, IBigNumberEnergyStorage) is NOT part of
+# the stock Flux Networks jar -- it is shipped by the Flux Networks Ultimate Addon's overlay, which
+# patches the stock jar at load time. Declaring only "fluxnetworks" let NeoForge's dependency check
+# pass on a setup where those classes were absent, and the failure then surfaced much later as a
+# Mixin attach error (NoClassDefFoundError: sonar/fluxnetworks/api/energy/BigNumber) blamed on the
+# patched mod. Requiring the overlay provider here turns that into an up-front, readable error.
+[[dependencies."dysoncubeproject_addon"]]
+modId = "fluxnetworks_ultimate_addon"
+type = "required"
+reason = "Supplies the arbitrary-precision Flux Networks API (BigNumber, AbsoluteInteger) that this addon's energy storage and receivers are built on."
+versionRange = "[1.0.17,)"
 ordering = "AFTER"
 side = "BOTH"
 
@@ -57,3 +89,34 @@ type = "optional"
 versionRange = "[19.2.17,20)"
 ordering = "AFTER"
 side = "BOTH"
+
+[[dependencies."dysoncubeproject_addon"]]
+modId = "ae2lt"
+type = "optional"
+reason = "Enables high-voltage and extreme-high-voltage output on the BigNumber energy output port."
+versionRange = "[2.1.2-beta4,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies."dysoncubeproject_addon"]]
+modId = "ftbteams"
+type = "optional"
+reason = "Shares Dyson hub access with members of the owner's FTB Teams party."
+versionRange = "[0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies."dysoncubeproject_addon"]]
+modId = "ldlib2"
+type = "optional"
+versionRange = "[2.2.0,)"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies."dysoncubeproject_addon"]]
+modId = "jei"
+type = "optional"
+reason = "Shows the compression recipe layouts in JEI."
+versionRange = "[19,)"
+ordering = "AFTER"
+side = "CLIENT"

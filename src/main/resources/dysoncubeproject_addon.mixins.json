@@ -5,11 +5,15 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "EMRailEjectorBlockEntityMixin",
-    "RayReceiverBlockEntityMixin"
+    "RayReceiverBlockEntityMixin",
+    "ServerCreativeCellSafetyMixin"
   ],
   "client": [
     "client.EMRailEjectorScreenMixin",
-    "client.RayReceiverScreenMixin"
+    "client.RayReceiverScreenMixin",
+    "client.SpriteContentsUploadMixin",
+    "client.DcpScreenRenderFlushMixin",
+    "client.AlephGlyphShimmerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

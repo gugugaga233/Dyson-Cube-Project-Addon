@@ -47,6 +47,13 @@ public final class AstrophysicalCalculator {
         if (star == null) {
             return new BigNumber(SOLAR_LUMINOSITY);
         }
+        StarDefinitionRegistry.CustomStar custom = StarDefinitionRegistry.byId(star.type());
+        if (custom != null) {
+            return new BigNumber(custom.basePowerFE());
+        }
+        if (star.basePowerFE() > 0.0D) {
+            return new BigNumber(star.basePowerFE());
+        }
         String type = star.type();
         double radiusM = star.radiusInRSun() * SOLAR_RADIUS_M;
         double massM = star.massInMSun();

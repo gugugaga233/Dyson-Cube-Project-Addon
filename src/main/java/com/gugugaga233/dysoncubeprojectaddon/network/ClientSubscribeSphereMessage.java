@@ -39,6 +39,11 @@ extends Message {
             Player patt0$temp = context.player();
             if (patt0$temp instanceof ServerPlayer && (data = DysonSphereProgressSavedData.get(level = (sp = (ServerPlayer)patt0$temp).level())) != null && this.sphereId != null) {
                 String playerId = sp.getStringUUID();
+                if ("-".equals(this.sphereId)) {
+                    if (data.getSubscribedPlayers().remove(playerId) != null) data.setDirty();
+                    data.unsubscribeFromClientSync(playerId);
+                    return;
+                }
                 String previous = data.getSubscribedPlayers().put(playerId, this.sphereId);
                 if (!this.sphereId.equals(previous)) data.setDirty();
                 data.subscribeForClientSync(playerId, this.sphereId);

@@ -1,6 +1,7 @@
 package com.gugugaga233.dysoncubeprojectaddon.overhaul.client.render;
 
 import com.gugugaga233.dysoncubeprojectaddon.overhaul.StarData;
+import com.gugugaga233.dysoncubeprojectaddon.overhaul.StarDefinitionRegistry;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -19,6 +20,7 @@ public final class StarTextureManager {
 
     private static final Map<String, ResourceLocation> CACHE = new HashMap<>();
     private static final Map<String, DynamicTexture> TEXTURES = new HashMap<>();
+    private static final Map<ResourceLocation, Boolean> CONFIGURED_TEXTURE_EXISTS = new HashMap<>();
 
     private StarTextureManager() {}
 
@@ -31,10 +33,30 @@ public final class StarTextureManager {
      */
     public static ResourceLocation getTexture(StarData star) {
         final StarData effectiveStar = star != null ? star : StarData.SUN;
+        ResourceLocation configured = StarDefinitionRegistry.texture(effectiveStar.type());
+        ResourceLocation availableTexture = availableConfiguredTexture(configured,
+                configured != null && CONFIGURED_TEXTURE_EXISTS.computeIfAbsent(
+                        configured, StarTextureManager::checkConfiguredTexture));
+        if (availableTexture != null) return availableTexture;
         // 同一视觉类型共用纹理，避免高速结算时为每颗随机恒星生成动态资源。
         String key = effectiveStar.type();
 
         return CACHE.computeIfAbsent(key, k -> registerTexture(k, effectiveStar));
+    }
+
+    static ResourceLocation availableConfiguredTexture(ResourceLocation texture, boolean exists) {
+        return texture != null && exists ? texture : null;
+    }
+
+    private static boolean checkConfiguredTexture(ResourceLocation texture) {
+        try {
+            return TextureResourceValidator.canDecode(
+                    Minecraft.getInstance().getResourceManager(), texture);
+        } catch (RuntimeException ignored) {
+            // Resource reload and early client construction can briefly expose
+            // no usable manager; the generated texture is the safe fallback.
+            return false;
+        }
     }
 
     /** 注册纹理到 TextureManager */
@@ -64,6 +86,7 @@ public final class StarTextureManager {
         CACHE.values().forEach(Minecraft.getInstance().getTextureManager()::release);
         TEXTURES.clear();
         CACHE.clear();
+        CONFIGURED_TEXTURE_EXISTS.clear();
     }
 }
 

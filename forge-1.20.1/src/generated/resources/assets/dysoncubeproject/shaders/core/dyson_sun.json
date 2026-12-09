@@ -1,0 +1,88 @@
+{
+  "attributes": [
+    "Position",
+    "Color"
+  ],
+  "blend": {
+    "dstrgb": "one_minus_src_alpha",
+    "func": "add",
+    "srcrgb": "src_alpha"
+  },
+  "fragment": "dysoncubeproject:dyson_sun",
+  "samplers": [],
+  "uniforms": [
+    {
+      "type": "matrix4x4",
+      "count": 16,
+      "name": "ModelViewMat",
+      "values": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "type": "matrix4x4",
+      "count": 16,
+      "name": "ProjMat",
+      "values": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "type": "float",
+      "count": 1,
+      "name": "uTime",
+      "values": [
+        0.0
+      ]
+    },
+    {
+      "type": "float",
+      "count": 1,
+      "name": "uValid",
+      "values": [
+        1.0
+      ]
+    },
+    {
+      "type": "float",
+      "count": 3,
+      "name": "uCamPos",
+      "values": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "vertex": "dysoncubeproject:dyson_sun"
+}

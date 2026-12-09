@@ -59,7 +59,7 @@ public final class CosmicHeart {
     private int structureRequirementVersion = 0;
     /** 已应用的规则修改 */
     private final java.util.Map<String, AbsoluteInteger> appliedModifications = new java.util.HashMap<>();
-    /** Future completed hearts consume one entry from this persisted reward plan. */
+    /** Unsettled current and future batches consume entries from this persisted manual plan. */
     private final AbsoluteInteger[] plannedRewards = createRewardCounters();
 
     public CosmicHeart() {}
@@ -113,7 +113,7 @@ public final class CosmicHeart {
     public AbsoluteInteger getBatchCountExact() { return this.batchCount.copy(); }
 
     public String getBatchCountDisplay() {
-        return NumberUtils.getScientificInteger(this.batchCount);
+        return NumberUtils.getDisplayAbsoluteInteger(this.batchCount);
     }
 
     public String getTargetSphereId() { return this.targetSphereId; }
@@ -126,7 +126,14 @@ public final class CosmicHeart {
     /** Claims legacy active saves that predate target ownership and material requirements. */
     public boolean ensureStructureTarget(String sphereId, BigNumber beams, BigNumber solarPanels) {
         if (!this.active || this.complete || !isTargetFor(sphereId)) return false;
-        if (this.targetSphereId.isEmpty()) this.targetSphereId = sphereId == null ? "" : sphereId;
+        boolean changed = false;
+        if (this.targetSphereId.isEmpty()) {
+            String resolvedSphereId = sphereId == null ? "" : sphereId;
+            if (!resolvedSphereId.isEmpty()) {
+                this.targetSphereId = resolvedSphereId;
+                changed = true;
+            }
+        }
         if (this.structureRequirementVersion < STRUCTURE_REQUIREMENT_VERSION) {
             this.requiredBeams = this.requiredBeams.isZero()
                     ? scaleStructureRequirement(beams)
@@ -135,24 +142,44 @@ public final class CosmicHeart {
                     ? scaleStructureRequirement(solarPanels)
                     : scaleStructureRequirement(this.requiredSolarPanels);
             this.structureRequirementVersion = STRUCTURE_REQUIREMENT_VERSION;
+            changed = true;
         }
-        return true;
+        return changed;
     }
 
     /** Moves structure reserves into the heart and completes only when both normal costs are met. */
     public boolean acceptStructureMaterials(BigNumber beamReserve, BigNumber solarPanelReserve) {
-        if (!this.active || this.complete) return false;
+        return acceptStructureMaterialsDetailed(beamReserve, solarPanelReserve).completed();
+    }
+
+    /**
+     * Moves exact reserves into the heart and reports whether persisted state actually changed.
+     * Tiny values that cannot alter Flux's current precision remain in the launcher reserve.
+     */
+    public StructureMaterialResult acceptStructureMaterialsDetailed(
+            BigNumber beamReserve, BigNumber solarPanelReserve) {
+        if (!this.active || this.complete) return StructureMaterialResult.UNCHANGED;
+        BigNumber beamsBefore = this.installedBeams.deepCopy();
+        BigNumber sailsBefore = this.installedSolarPanels.deepCopy();
         this.installedBeams = transferMissing(this.requiredBeams, this.installedBeams, beamReserve);
         this.installedSolarPanels = transferMissing(
                 this.requiredSolarPanels, this.installedSolarPanels, solarPanelReserve);
+        boolean materialChanged = this.installedBeams.compareTo(beamsBefore) != 0
+                || this.installedSolarPanels.compareTo(sailsBefore) != 0;
+        boolean completedNow = false;
         if (this.installedBeams.compareTo(this.requiredBeams) >= 0
                 && this.installedSolarPanels.compareTo(this.requiredSolarPanels) >= 0) {
             this.active = false;
             this.complete = true;
             this.coveredArea = TARGET_AREA;
-            return true;
+            completedNow = true;
         }
-        return false;
+        return new StructureMaterialResult(materialChanged || completedNow, completedNow);
+    }
+
+    public record StructureMaterialResult(boolean changed, boolean completed) {
+        private static final StructureMaterialResult UNCHANGED =
+                new StructureMaterialResult(false, false);
     }
 
     public BigNumber getRequiredBeams() { return this.requiredBeams.deepCopy(); }
@@ -276,7 +303,7 @@ public final class CosmicHeart {
         return true;
     }
 
-    /** Replaces the automatic reward plan. The current completed heart still pays for its first entry. */
+    /** Replaces the manual reward allocation. The current completed heart is settled by a later click. */
     public boolean setRewardPlan(AbsoluteInteger[] counts) {
         if (!this.complete || counts == null || counts.length != this.plannedRewards.length) {
             return false;
@@ -318,14 +345,21 @@ public final class CosmicHeart {
         return null;
     }
 
-    /** Claims as many rewards as the current aggregate batch and saved plan allow. */
+    /** Claims as many rewards as the current aggregate batch and saved plan allow after a user click. */
     public AbsoluteInteger[] claimPlannedRewardBatch() {
         AbsoluteInteger[] claimed = createRewardCounters();
         if (!this.complete || this.batchCount.isZero()) return claimed;
 
         AbsoluteInteger remaining = this.batchCount.copy();
         RuleModification[] rules = RuleModification.values();
-        for (int index = 0; index < this.plannedRewards.length && !remaining.isZero(); index++) {
+        Integer[] order = new Integer[this.plannedRewards.length];
+        for (int index = 0; index < order.length; index++) order[index] = index;
+        java.util.Arrays.sort(order, (left, right) -> {
+            int comparison = this.plannedRewards[left].compareTo(this.plannedRewards[right]);
+            return comparison != 0 ? comparison : Integer.compare(left, right);
+        });
+        for (int orderIndex = 0; orderIndex < order.length && !remaining.isZero(); orderIndex++) {
+            int index = order[orderIndex];
             AbsoluteInteger available = this.plannedRewards[index];
             if (available.isZero()) continue;
             AbsoluteInteger amount = available.compareTo(remaining) <= 0
@@ -347,7 +381,7 @@ public final class CosmicHeart {
     }
 
     public String getPlannedRewardCountDisplay() {
-        return NumberUtils.getScientificInteger(getPlannedRewardCountExact());
+        return NumberUtils.getDisplayAbsoluteInteger(getPlannedRewardCountExact());
     }
 
     public AbsoluteInteger[] getPlannedRewards() {
@@ -361,7 +395,7 @@ public final class CosmicHeart {
         RuleModification[] rules = RuleModification.values();
         for (int i = 0; i < rules.length; i++) {
             if (i > 0) result.append(',');
-            result.append(NumberUtils.getScientificInteger(getModificationCountExact(rules[i])));
+            result.append(NumberUtils.getDisplayAbsoluteInteger(getModificationCountExact(rules[i])));
         }
         return result.toString();
     }

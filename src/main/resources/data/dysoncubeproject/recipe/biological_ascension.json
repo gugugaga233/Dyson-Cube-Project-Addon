@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["AEA", "ENE", "AEA"],
+  "key": {
+    "A": { "item": "minecraft:amethyst_shard" },
+    "E": { "item": "minecraft:ender_eye" },
+    "N": { "item": "minecraft:nether_star" }
+  },
+  "result": { "id": "dysoncubeproject:biological_ascension", "count": 1 }
+}
