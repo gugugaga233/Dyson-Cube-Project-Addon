@@ -73,11 +73,19 @@ public class Config {
     @ConfigVal.InRangeInt(min=1)
     public static int PRIMORDIAL_QI_UNLOCK_THRESHOLD = 500_000;
 
+    /**
+     * Resolves the one-solar-radius sail requirement from the current and legacy config keys.
+     *
+     * @return the new setting when it differs from its default, otherwise the legacy setting
+     */
     public static int getBaseSolarSailRequirement() {
         return BASE_SOLAR_SAIL_REQUIREMENT != DEFAULT_SOLAR_SAIL_REQUIREMENT
                 ? BASE_SOLAR_SAIL_REQUIREMENT
                 : MAX_SOLAR_PANELS;
     }
 
+    /** @return the number of sails a beam supports, clamped to at least one */
+    public static int getBeamToSolarPanelRatio() {
+        return Math.max(1, BEAM_TO_SOLAR_PANEL_RATIO);
+    }
 }
-

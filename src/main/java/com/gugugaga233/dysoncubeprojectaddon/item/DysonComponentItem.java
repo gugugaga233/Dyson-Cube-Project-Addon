@@ -1,12 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.hrznstudio.titanium.tab.TitaniumTab
- *  net.minecraft.world.item.Item
- *  net.minecraft.world.item.Item$Properties
- *  net.minecraft.world.item.ItemStack
- */
 package com.gugugaga233.dysoncubeprojectaddon.item;
 
 import com.gugugaga233.dysoncubeprojectaddon.DCPAttachments;

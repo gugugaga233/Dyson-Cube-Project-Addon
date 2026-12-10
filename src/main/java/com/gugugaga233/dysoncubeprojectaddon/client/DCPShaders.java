@@ -1,9 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.client.renderer.ShaderInstance
- */
 package com.gugugaga233.dysoncubeprojectaddon.client;
 
 import net.minecraft.client.renderer.ShaderInstance;

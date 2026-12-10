@@ -1,16 +1,21 @@
 plugins {
     id "java-library"
     id "idea"
-    id "net.neoforged.moddev" version "2.0.78"
+    id "net.neoforged.gradle.userdev" version "7.1.39"
 }
+
+group = providers.gradleProperty('mod_group').get()
+version = providers.gradleProperty('mod_version').get()
 
 base {
     archivesName = "dysoncubeproject-addon"
-    group = "com.gugugaga233"
-    version = project.mod_version
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+accessTransformers {
+    file 'src/main/resources/META-INF/accesstransformer.cfg'
+}
 
 tasks.named('processResources', ProcessResources).configure {
     inputs.property('mod_version', project.mod_version)
@@ -19,42 +24,9 @@ tasks.named('processResources', ProcessResources).configure {
     }
 }
 
-neoForge {
-    version = project.neoforge_version
-
-    runs {
-        client {
-            client()
-        }
-        server {
-            server()
-        }
-        data {
-            data()
-            programArguments = [
-                    "--mod", "dysoncubeproject_addon",
-                    "--all",
-                    "--output", file("src/generated/resources/").absolutePath,
-                    "--existing", file("src/main/resources/").absolutePath
-            ]
-        }
-    }
-
-    mods {
-        dysoncubeproject_addon {
-            sourceSet sourceSets.main
-        }
-    }
-
-
-}
-
 repositories {
     mavenCentral()
     maven { url = "https://maven.neoforged.net/releases" }
-    maven { url = "https://maven.neoforged.net/releases/" }
-    maven { url = "https://maven.neoforged.net/releases" }
-    maven { url = "https://maven.neoforged.net/releases/" }
     // CurseMaven for Titanium dependency
     maven {
         url = "https://cursemaven.com"
@@ -76,15 +48,33 @@ repositories {
     }
 }
 
+def dysonBase = layout.projectDirectory.file('libs/dysoncubeproject-1.0.5.jar')
+def fluxApi = layout.projectDirectory.file('libs/fluxnetworks-api-8.0.0.jar')
+
+def validateLocalDependencies = tasks.register('validateLocalDependencies') {
+    doLast {
+        def missing = [dysonBase, fluxApi].findAll { !it.asFile.isFile() }
+        if (!missing.isEmpty()) {
+            throw new GradleException("Missing local build dependencies: ${missing*.asFile.join(', ')}. See docs/BUILDING.md.")
+        }
+    }
+}
+
+tasks.named('compileJava', JavaCompile) {
+    dependsOn validateLocalDependencies
+}
+
 dependencies {
+    implementation "net.neoforged:neoforge:${neoforge_version}"
+
     // Titanium library (by Buuz135, required for original mod framework)
     // CurseForge project ID: 287342, file ID for titanium-1.21-4.0.45: 8426819
     implementation "curse.maven:titanium-287342:8426819"
 
     // Flux Networks API from the updated local build. The integration is part
     // of the Dyson energy path and must compile against its AbsoluteInteger API.
-    implementation files("libs/dysoncubeproject-1.0.5.jar")
-    implementation files("libs/fluxnetworks-api-8.0.0.jar")
+    implementation files(dysonBase)
+    implementation files(fluxApi)
 
     // Optional at runtime. AE2-specific classes are only loaded when AE2 is present.
     compileOnly "maven.modrinth:ae2:19.2.17"
@@ -105,193 +95,8 @@ dependencies {
     testImplementation "maven.modrinth:ae2:19.2.17"
     testRuntimeOnly "io.github.llamalad7:mixinextras-neoforge:0.4.1"
     testImplementation "mezz.jei:jei-1.21.1-neoforge-api:19.21.0.247"
-    // Gradle normally injects junit-platform-launcher onto the test worker classpath.
-    // Our ASCII pathing jar replaces that classpath wholesale, so the launcher must be
-    // declared here to keep the JUnit Platform engine discoverable.
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }
 
-configurations.testImplementation.extendsFrom(configurations.modDevCompileDependencies)
-configurations.testRuntimeOnly.extendsFrom(configurations.modDevRuntimeDependencies)
-
-// ---------------------------------------------------------------------------------------
-// WORKAROUND for "ClassNotFoundException" on EVERY test class on this machine.
-//
-// ROOT CAUSE
-// This project lives under a path containing non-ASCII characters ("附 属 mod") while the
-// host's native codepage is GBK (936). Gradle launches the test worker as
-//
-//     java @<argfile> ...
-//
-// The java LAUNCHER parses that @argfile using the NATIVE OS charset, not file.encoding.
-// Since JDK 18 (JEP 400) those differ: defaultCharset() is UTF-8 while native.encoding is
-// still GBK. Gradle 8.12 writes the argfile through a plain PrintWriter, i.e. with the
-// default charset = UTF-8, so the launcher mis-decodes every non-ASCII classpath entry
-// ("附属" -> "闄勫睘"). The class directories then do not exist as far as the JVM is
-// concerned, and every test class fails to load.
-// Upstream reference: gradle/gradle issue #30304, fixed only AFTER 8.12 by commit 4634524
-// "Write arg files using the native charset".
-//
-// WHAT DOES NOT WORK (all measured, none has any effect on Gradle 8.12):
-//   * -Dfile.encoding / -Dsun.jnu.encoding on the worker - the argfile is read BEFORE the
-//     JVM starts, so no JVM option can influence it.
-//   * Test.defaultCharacterEncoding - it does not govern the worker argfile.
-//   * -Dfile.encoding on the Gradle daemon - the argfile is still written as UTF-8.
-//   * Raising org.gradle.internal.cmdline.max.length - the worker always uses the argfile.
-//
-// FIX
-// Create an ASCII junction to this project and hand the test worker a classpath built from
-// the junction path, so no non-ASCII character ever reaches the argfile. The junction is
-// created once, on demand, and removed by `cleanAsciiTestPath`.
-// ---------------------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------------------
-// Every non-ASCII classpath entry gets an ASCII-only alias (a directory junction).
-//
-//   * Entries inside this project map onto one junction of the whole project directory.
-//   * Entries outside it (notably "../原mod/dysoncubeproject-1.0.5.jar") map onto a
-//     per-entry junction under a scratch directory.
-//
-// Both junction roots are machine-local and live outside the build directory, so they are
-// created on demand and removed again by `cleanAsciiTestPath` (wired to `clean`).
-// ---------------------------------------------------------------------------------------
-
-// project.name is itself non-ASCII ("附属mod"), so the junction name must be ASCII-only.
-// Derive the roots from the system temp dir rather than hardcoding C:\: temp lives on an
-// ASCII path on Windows and is guaranteed writable.
-def asciiBase = new File(System.getProperty("java.io.tmpdir"), "dysonascii-dcp")
-def asciiRoot = new File(asciiBase, "project")
-def asciiExternal = new File(asciiBase, "ext")
-
-def isAsciiPath = { File f -> f.absolutePath.chars().allMatch { int c -> c < 128 } }
-
-// Creates a directory junction, clearing any stray empty directory left by a failed attempt.
-def makeJunction = { File link, File target ->
-    if (link.exists() && !new File(link, target.name).exists()) {
-        def rb = new ProcessBuilder("cmd", "/c", "rmdir", link.absolutePath)
-        rb.redirectErrorStream(true)
-        def rp = rb.start(); rp.inputStream.text; rp.waitFor()
-    }
-    if (link.exists()) return true
-    link.parentFile.mkdirs()
-    def pb = new ProcessBuilder("cmd", "/c", "mklink", "/J", link.absolutePath, target.absolutePath)
-    pb.redirectErrorStream(true)
-    def p = pb.start()
-    def out = p.inputStream.text
-    def code = p.waitFor()
-    if (code != 0) { logger.lifecycle("mklink /J ${link} -> ${target} failed: ${out}") }
-    return link.exists() && code == 0
-}
-
-// Stable ASCII alias for an entry outside the project. `mklink /J` can only target a
-// DIRECTORY, so for files the junction is made to the containing directory and the file
-// name is appended afterwards.
-def externalAlias = { File f ->
-    def parent = f.parentFile
-    if (parent != null && !isAsciiPath(parent)) {
-        def dirAlias = new File(asciiExternal, parent.name.replaceAll(/[^A-Za-z0-9._-]/, "_") + "-" +
-                Integer.toHexString(parent.absolutePath.hashCode()))
-        return new File(dirAlias, f.name)
-    }
-    return new File(asciiExternal, f.name.replaceAll(/[^A-Za-z0-9._-]/, "_") + "-" +
-            Integer.toHexString(f.absolutePath.hashCode()))
-}
-
-// The directory that must actually be junctioned for a given aliased path, or null when
-// the entry's parent is already ASCII and no junction is needed.
-def externalAliasTarget = { File f ->
-    def parent = f.parentFile
-    if (parent != null && !isAsciiPath(parent)) {
-        def dirAlias = new File(asciiExternal, parent.name.replaceAll(/[^A-Za-z0-9._-]/, "_") + "-" +
-                Integer.toHexString(parent.absolutePath.hashCode()))
-        return [dirAlias, parent]
-    }
-    return null
-}
-
-// Maps a classpath entry to its ASCII-only equivalent. The mapping is a pure function of
-// the path, so the same input always yields the same output and no state needs to be
-// carried between the junction-creation step and the classpath assignment.
-def toAscii = { File f ->
-    def abs = f.absoluteFile
-    if (isAsciiPath(abs)) return abs
-    def pdir = project.projectDir.absoluteFile.toPath()
-    if (abs.toPath().startsWith(pdir)) {
-        return new File(asciiRoot, pdir.relativize(abs.toPath()).toString())
-    }
-    return externalAlias(abs)
-}
-
-// Creates every junction that `toAscii` can produce for the given classpath, plus the
-// project junction. Must run before Gradle snapshots the test task inputs.
-// Entries that do not exist on disk (e.g. build/resources/test when there are no test
-// resources) are skipped: they are harmless, and mklink cannot target a missing path.
-def ensureAsciiJunctions = { Collection<File> cpFiles ->
-    if (!makeJunction(asciiRoot, project.projectDir)) {
-        throw new GradleException("Could not create ASCII junction at ${asciiRoot}")
-    }
-    cpFiles.each { f ->
-        def abs = f.absoluteFile
-        if (!isAsciiPath(abs) && abs.exists()) {
-            def alias = toAscii(abs)
-            if (alias == abs) return
-            // Entries outside the project are aliased via their parent directory, because
-            // mklink /J cannot target a file.
-            def pair = externalAliasTarget(abs)
-            if (pair != null) {
-                if (!makeJunction(pair[0], pair[1])) {
-                    throw new GradleException("Could not create ASCII junction ${pair[0]} -> ${pair[1]}")
-                }
-            }
-        }
-    }
-}
-
-// The test runtime classpath already inherits the main runtime-only dependencies.
-def realTestClasspath = {
-    sourceSets.test.output + sourceSets.main.output +
-            sourceSets.test.runtimeClasspath
-}
-
-tasks.named("test", Test).configure {
-    dependsOn(tasks.named("processTestResources"))
-    testClassesDirs = sourceSets.test.output.classesDirs
-    // Resolve only when the test task executes. Configuration-time resolution forces
-    // optional DevLaunch artifacts to download even for compile-only tasks.
-    classpath = files(provider {
-        def realFiles = realTestClasspath().files
-        def needsAsciiAliasing = System.getProperty("os.name").toLowerCase().contains("windows")
-                && realFiles.any { !isAsciiPath(it.absoluteFile) }
-        if (needsAsciiAliasing) {
-            ensureAsciiJunctions(realFiles)
-            return realFiles.collect { toAscii(it) }
-        }
-        return realFiles
-    })
-    doNotTrackState("test classpath may be routed through machine-local ASCII junctions")
-}
-
-tasks.register("cleanAsciiTestPath") {
-    doLast {
-        [asciiRoot, asciiExternal].each { root ->
-            if (root.exists()) {
-                def pb = new ProcessBuilder("cmd", "/c", "rmdir", "/S", "/Q", root.absolutePath)
-                pb.redirectErrorStream(true)
-                def p = pb.start(); p.inputStream.text; p.waitFor()
-            }
-        }
-    }
-}
-
-tasks.withType(Test).configureEach {
-    useJUnitPlatform()
-    jvmArgs "-Dfile.encoding=UTF-8"
-}
-// NOTE: `cleanAsciiTestPath` is intentionally NOT wired to `clean`. The junctions live
-// outside the build directory and are recreated on demand, so removing them during the very
-// build that needs them (clean test) would break the run. Run it manually if desired.
-
-tasks.withType(JavaCompile).configureEach {
-    options.encoding = "UTF-8"
-    options.compilerArgs << "-Xlint:all,-processing" << "-Xmaxerrs" << "100"
-}
+apply from: 'gradle/development.gradle'
+apply from: 'gradle/distribution.gradle'

@@ -1,0 +1,46 @@
+import java.util.zip.ZipFile
+
+def fluxAddonJar = providers.gradleProperty('fluxAddonJar').map { file(it) }.orElse(providers.provider {
+    def sibling = file('../FluxNetworks-Ultimate-Addon')
+    def versionFile = new File(sibling, 'gradle.properties')
+    if (!versionFile.isFile()) {
+        return null
+    }
+    def properties = new Properties()
+    versionFile.withInputStream { properties.load(it) }
+    def candidate = new File(sibling, "build/libs/FluxNetworks-Ultimate-Addon-1.21.1-${properties.addon_version}.jar")
+    return candidate.isFile() ? candidate : null
+})
+def standaloneJar = tasks.named('jar', Jar)
+
+def bundleBootstrap = sourceSets.create('bundleBootstrap') {
+    compileClasspath += sourceSets.main.compileClasspath
+}
+
+tasks.register('jarWithFlux', Jar) {
+    group = 'distribution'
+    description = 'Builds one installable JAR containing the standalone Dyson and Flux addon JARs.'
+    archiveClassifier = 'with-flux'
+    from(bundleBootstrap.output)
+    into('META-INF/dyson-bundle') {
+        from(standaloneJar.flatMap { it.archiveFile }) { rename { 'dyson.jar' } }
+        from(fluxAddonJar.map { [it] }.orElse([])) { rename { 'flux.jar' } }
+    }
+    from(fluxAddonJar.map { zipTree(it) }.map { [it] }.orElse([])) {
+        include 'dev/yhh/fluxnetworksultimateaddon/bootstrap/FluxNetworksOverlayReader.class'
+        include 'META-INF/services/net.neoforged.neoforgespi.locating.IModFileReader'
+    }
+    manifest.attributes('Automatic-Module-Name': 'com.gugugaga233.dysonbundle')
+    doFirst {
+        if (!fluxAddonJar.isPresent()) {
+            throw new GradleException('Build the sibling Flux addon or supply its JAR with -PfluxAddonJar=<path>.')
+        }
+        new java.util.zip.ZipFile(fluxAddonJar.get()).withCloseable { zip ->
+            def reader = zip.getEntry('dev/yhh/fluxnetworksultimateaddon/bootstrap/FluxNetworksOverlayReader.class')
+            if (reader == null || !new String(zip.getInputStream(reader).readAllBytes(), 'ISO-8859-1')
+                    .contains('/META-INF/dyson-bundle/flux.jar')) {
+                throw new GradleException('jarWithFlux requires a Flux addon built with nested bundle support.')
+            }
+        }
+    }
+}

@@ -1,13 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.hrznstudio.titanium.network.Message
- *  net.minecraft.server.level.ServerPlayer
- *  net.minecraft.world.entity.player.Player
- *  net.minecraft.world.level.Level
- *  net.minecraftforge.network.handling.NetworkEvent.Context
- */
 package com.gugugaga233.dysoncubeprojectaddon.network;
 
 import com.gugugaga233.dysoncubeprojectaddon.DysonCubeProject;

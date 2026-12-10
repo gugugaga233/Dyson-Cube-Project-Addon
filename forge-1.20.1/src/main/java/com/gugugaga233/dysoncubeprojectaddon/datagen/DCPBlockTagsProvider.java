@@ -1,15 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.core.HolderLookup$Provider
- *  net.minecraft.data.PackOutput
- *  net.minecraft.tags.BlockTags
- *  net.minecraft.world.level.block.Block
- *  net.minecraftforge.common.data.BlockTagsProvider
- *  net.minecraftforge.common.data.ExistingFileHelper
- *  org.jetbrains.annotations.Nullable
- */
 package com.gugugaga233.dysoncubeprojectaddon.datagen;
 
 import com.gugugaga233.dysoncubeprojectaddon.DCPContent;

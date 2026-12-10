@@ -1,13 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.hrznstudio.titanium.datagenerator.loot.TitaniumLootTableProvider
- *  com.hrznstudio.titanium.datagenerator.loot.block.BasicBlockLootTables
- *  net.minecraft.core.HolderLookup$Provider
- *  net.minecraft.data.DataGenerator
- *  net.minecraft.world.level.block.Block
- */
 package com.gugugaga233.dysoncubeprojectaddon.datagen;
 
 import com.hrznstudio.titanium.datagenerator.loot.TitaniumLootTableProvider;

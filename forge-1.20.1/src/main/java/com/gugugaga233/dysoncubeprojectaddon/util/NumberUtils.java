@@ -1,6 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.gugugaga233.dysoncubeprojectaddon.util;
 
 import java.math.BigDecimal;

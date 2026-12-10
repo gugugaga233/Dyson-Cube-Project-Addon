@@ -1,0 +1,29 @@
+runs {
+    configureEach {
+        modSource sourceSets.main
+    }
+    client {}
+    server {
+        argument '--nogui'
+    }
+    data {
+        arguments '--mod', 'dysoncubeproject_addon', '--all',
+                '--output', file('src/generated/resources').absolutePath,
+                '--existing', file('src/main/resources').absolutePath
+    }
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    jvmArgs "-Dfile.encoding=UTF-8"
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+    options.compilerArgs << "-Xlint:all,-processing" << "-Xmaxerrs" << "100"
+}
+
+tasks.withType(Javadoc).configureEach {
+    options.encoding = 'UTF-8'
+    options.charSet = 'UTF-8'
+    options.addBooleanOption('Xdoclint:all,-missing', true)
+}

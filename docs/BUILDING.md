@@ -43,3 +43,27 @@ Run the same command from `forge-1.20.1/`. Output: `forge-1.20.1/build/libs/`.
 Build output is not the archived release: for the exact CurseForge binary,
 download the original JAR in the [release archive](RELEASES.md).
 编译产物不等同于历史发行包；需要原包请到[发布归档](RELEASES.md)下载。
+
+## API documentation and game resources
+
+Run `./gradlew javadoc` with the same JDK and local dependencies as the build.
+The generated HTML starts at `build/docs/javadoc/index.html` in the selected
+loader project. On Windows, use `gradlew.bat javadoc`.
+
+Use the block registry namespace for loot table paths. Minecraft 1.21.1 uses
+`data/<namespace>/loot_table/blocks/` and Minecraft 1.20.1 uses
+`data/<namespace>/loot_tables/blocks/`. See the
+[NeoForge loot table documentation](https://docs.neoforged.net/docs/1.21.1/resources/server/loottables/)
+and the [Forge loot table provider documentation](https://docs.minecraftforge.net/en/1.20.1/datagen/server/loottables/).
+
+### Single JAR with Flux
+
+Build the sibling Flux addon, then run `./gradlew jar jarWithFlux` from the
+Dyson project. Both files are written to `build/libs/`. Install the
+`-with-flux.jar` variant by itself in place of the separate Dyson and Flux addon
+files. Stock Flux Networks 8.0.0, Dyson Cube Project, and Titanium are still
+required.
+
+The outer JAR registers early NeoForge discovery services and contains both
+addon JARs. This allows the Flux reader to run before stock Flux Networks is
+discovered. To select a specific Flux build, use `-PfluxAddonJar=<path>`.

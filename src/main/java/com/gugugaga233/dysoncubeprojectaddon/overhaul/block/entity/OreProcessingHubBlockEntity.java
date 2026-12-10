@@ -966,10 +966,6 @@ public final class OreProcessingHubBlockEntity extends BlockEntity {
         }
     }
 
-    private static String stripFe(String display) {
-        return display.endsWith(" FE") ? display.substring(0, display.length() - 3) : display;
-    }
-
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider provider) {
         super.saveAdditional(tag, provider);
