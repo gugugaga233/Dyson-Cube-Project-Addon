@@ -156,7 +156,7 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
 
     /** Sails that can currently be installed with the beams already launched. */
     public BigNumber getSupportedSolarPanels() {
-        BigNumber supported = this.beams.multiplySmallInteger(Config.BEAM_TO_SOLAR_PANEL_RATIO);
+        BigNumber supported = this.beams.multiplySmallInteger(Config.getBeamToSolarPanelRatio());
         BigNumber required = getRequiredSolarPanels();
         return supported.compareTo(required) > 0 ? required : supported;
     }
@@ -542,7 +542,7 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
         if (!missingBeams.isEmpty() && !this.beamReserve.isEmpty()) {
             this.beams.add(this.beamReserve.extractContainer(missingBeams));
         }
-        BigNumber supportedPanels = this.beams.multiplySmallInteger(Config.BEAM_TO_SOLAR_PANEL_RATIO);
+        BigNumber supportedPanels = this.beams.multiplySmallInteger(Config.getBeamToSolarPanelRatio());
         if (supportedPanels.compareTo(requiredPanels) > 0) supportedPanels = requiredPanels;
         BigNumber missingPanels = positiveDifference(supportedPanels, this.solarPanels);
         if (!missingPanels.isEmpty() && !this.solarPanelReserve.isEmpty()) {
@@ -677,10 +677,12 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
     }
 
     private AbsoluteInteger capAtNextCriticalBoundary(AbsoluteInteger requested) {
-        for (long boundary : new long[]{
-                1000L, 3000L, 5000L, 10000L,
+        long[] boundaries = {
+                1000L, 3000L, 5000L, Math.max(0, Config.PLANCK_STAR_UNLOCK_THRESHOLD),
                 50_000L, 500_000L, 5_000_000L, 50_000_000L,
-                500_000_000L, 5_000_000_000L}) {
+                500_000_000L, 5_000_000_000L};
+        java.util.Arrays.sort(boundaries);
+        for (long boundary : boundaries) {
             AbsoluteInteger boundaryValue = absolute(boundary);
             if (this.totalWrapped.compareTo(boundaryValue) < 0) {
                 AbsoluteInteger distance = boundaryValue.copy();
@@ -709,7 +711,7 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
 
     private void refreshStructureRequirementCache() {
         int sailRequirement = Config.getBaseSolarSailRequirement();
-        int beamRatio = Config.BEAM_TO_SOLAR_PANEL_RATIO;
+        int beamRatio = Config.getBeamToSolarPanelRatio();
         if (requiredSolarPanelsCache != null
                 && cachedSailRequirement == sailRequirement
                 && cachedBeamRatio == beamRatio) {
@@ -1543,8 +1545,5 @@ public class DysonSphereStructure implements INBTSerializable<CompoundTag> {
         return (int) Math.min(Integer.MAX_VALUE, value.getEnergyStoredLong());
     }
 
-    private static long saturatedIncrement(long value) {
-        return value == Long.MAX_VALUE ? Long.MAX_VALUE : value + 1L;
-    }
 }
 

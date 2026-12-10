@@ -1,19 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.mojang.blaze3d.shaders.Uniform
- *  com.mojang.blaze3d.vertex.PoseStack
- *  com.mojang.blaze3d.vertex.VertexConsumer
- *  com.mojang.math.Axis
- *  net.minecraft.client.Minecraft
- *  net.minecraft.client.renderer.MultiBufferSource
- *  net.minecraft.client.renderer.RenderType
- *  net.minecraft.client.renderer.ShaderInstance
- *  net.minecraft.client.renderer.blockentity.BlockEntityRenderer
- *  net.minecraft.world.phys.AABB
- *  net.minecraft.world.phys.Vec3
- */
 package com.gugugaga233.dysoncubeprojectaddon.client.tile;
 
 import com.gugugaga233.dysoncubeprojectaddon.block.RayReceiverControllerBlock;

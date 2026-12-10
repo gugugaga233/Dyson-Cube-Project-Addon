@@ -43,3 +43,27 @@ Run the same command from `forge-1.20.1/`. Output: `forge-1.20.1/build/libs/`.
 Build output is not the archived release: for the exact CurseForge binary,
 download the original JAR in the [release archive](RELEASES.md).
 编译产物不等同于历史发行包；需要原包请到[发布归档](RELEASES.md)下载。
+
+### Bundle with Flux Networks Ultimate Addon
+
+Build the Flux Networks Ultimate Addon in its own repository, then run
+`./gradlew bundleWithFlux` from this repository. The task finds the built JAR in
+the sibling checkout. Use `-PfluxAddonJar=<path-to-built-addon.jar>` to choose a
+different file or select among multiple builds. The ZIP in `build/distributions/`
+contains the same standalone Dyson
+JAR that `build` produces, plus the Flux addon JAR. Extract both into the mods
+directory. The Flux bootstrap must be discovered as a top-level JAR because it
+provides an early mod-file reader. Stock Flux Networks, Dyson Cube Project, and
+Titanium are still required.
+
+## API documentation and game resources
+
+Run `./gradlew javadoc` with the same JDK and local dependencies as the build.
+The generated HTML starts at `build/docs/javadoc/index.html` in the selected
+loader project. On Windows, use `gradlew.bat javadoc`.
+
+Use the block registry namespace for loot table paths. Minecraft 1.21.1 uses
+`data/<namespace>/loot_table/blocks/` and Minecraft 1.20.1 uses
+`data/<namespace>/loot_tables/blocks/`. See the
+[NeoForge loot table documentation](https://docs.neoforged.net/docs/1.21.1/resources/server/loottables/)
+and the [Forge loot table provider documentation](https://docs.minecraftforge.net/en/1.20.1/datagen/server/loottables/).

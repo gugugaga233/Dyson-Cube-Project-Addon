@@ -1,0 +1,110 @@
+import java.nio.charset.StandardCharsets
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+def fluxAddonDevJar = file('build/dev-dependencies/FluxNetworks-Ultimate-Addon-1.20.1-Forge-1.20.1-1.0.21-forge-dev.jar')
+
+tasks.register('prepareFluxAddonDevJar') {
+    dependsOn 'createSrgToMcp'
+    inputs.files(configurations.compileClasspath)
+    inputs.file('build/createSrgToMcp/output.srg')
+    outputs.file(fluxAddonDevJar)
+    doLast {
+        File mapped = configurations.compileClasspath.files.find {
+            it.name.startsWith('FluxNetworks-Ultimate-Addon-1.20.1-Forge-1.20.1-') && it.name.endsWith('.jar')
+        }
+        if (mapped == null) {
+            throw new GradleException('Could not resolve the mapped Flux Networks Ultimate Addon JAR')
+        }
+        def memberNames = [:]
+        file('build/createSrgToMcp/output.srg').eachLine('UTF-8') { line ->
+            def parts = line.split(' ')
+            if (parts[0] == 'FD:' || parts[0] == 'MD:') {
+                String source = parts[1].tokenize('/').last()
+                String target = parts[parts[0] == 'FD:' ? 2 : 3].tokenize('/').last()
+                if (source ==~ /[fm]_\d+_/) memberNames[source] = target
+            }
+        }
+        fluxAddonDevJar.parentFile.mkdirs()
+        if (fluxAddonDevJar.exists()) fluxAddonDevJar.delete()
+        new ZipFile(mapped).withCloseable { input ->
+            new ZipOutputStream(new FileOutputStream(fluxAddonDevJar)).withCloseable { output ->
+                input.entries().each { entry ->
+                    if (entry.directory) return
+                    output.putNextEntry(new ZipEntry(entry.name))
+                    input.getInputStream(entry).withCloseable { stream ->
+                        if (entry.name == 'coremods/fluxnetworks_ultimate_addon_patches.json') {
+                            String payload = new String(stream.readAllBytes(), StandardCharsets.UTF_8)
+                            payload = payload.replaceAll(/[fm]_\d+_/) { name ->
+                                if (!memberNames.containsKey(name)) {
+                                    throw new GradleException("Missing development mapping for Flux coremod member ${name}")
+                                }
+                                memberNames[name]
+                            }
+                            output.write(payload.getBytes(StandardCharsets.UTF_8))
+                        } else {
+                            stream.transferTo(output)
+                        }
+                    }
+                    output.closeEntry()
+                }
+            }
+        }
+    }
+}
+
+tasks.matching { it.name == 'runData' || it.name == 'runClient' || it.name == 'runServer' }.configureEach {
+    dependsOn tasks.named('prepareFluxAddonDevJar')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xlint:all,-processing', '-Xmaxerrs', '300']
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
+}
+
+// Gradle 8.12 writes the test-worker @argfile as UTF-8, while the Windows Java
+// launcher on this host reads it with the native GBK code page.  This checkout
+// intentionally lives below a Chinese directory, so route the test classpath
+// through one ASCII directory junction before launching the worker.
+def asciiTestRoot = new File(System.getProperty('java.io.tmpdir'), 'dysoncubeproject-addon-test')
+def isAsciiPath = { File file -> file.absolutePath.chars().allMatch { int c -> c < 128 } }
+def ensureAsciiProjectJunction = {
+    if (asciiTestRoot.exists()) return
+    asciiTestRoot.parentFile.mkdirs()
+    def process = new ProcessBuilder('cmd', '/c', 'mklink', '/J', asciiTestRoot.absolutePath,
+            project.projectDir.absolutePath).redirectErrorStream(true).start()
+    process.inputStream.text
+    if (process.waitFor() != 0 || !asciiTestRoot.exists()) {
+        throw new GradleException("Could not create ASCII test junction at ${asciiTestRoot}")
+    }
+}
+
+def asciiTestPath = { File file ->
+    File absolute = file.absoluteFile
+    if (isAsciiPath(absolute)) return absolute
+    def projectPath = project.projectDir.absoluteFile.toPath()
+    if (absolute.toPath().startsWith(projectPath)) {
+        return new File(asciiTestRoot, projectPath.relativize(absolute.toPath()).toString())
+    }
+    return absolute
+}
+
+tasks.named('test', Test).configure {
+    if (System.getProperty('os.name').toLowerCase().contains('windows')) {
+        doFirst {
+            def realFiles = (sourceSets.test.output + sourceSets.main.output +
+                    sourceSets.test.runtimeClasspath + sourceSets.main.runtimeClasspath).files
+            if (realFiles.any { !isAsciiPath(it.absoluteFile) }) {
+                ensureAsciiProjectJunction()
+                testClassesDirs = sourceSets.test.output.classesDirs
+                classpath = files(realFiles.collect { asciiTestPath(it) })
+            }
+        }
+    }
+}

@@ -1,13 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.core.registries.BuiltInRegistries
- *  net.minecraft.data.DataGenerator
- *  net.minecraft.world.item.Item
- *  net.neoforged.neoforge.common.data.LanguageProvider
- *  org.apache.commons.lang3.text.WordUtils
- */
 package com.gugugaga233.dysoncubeprojectaddon.datagen;
 
 import com.gugugaga233.dysoncubeprojectaddon.DCPContent;

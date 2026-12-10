@@ -77,7 +77,7 @@ public final class UniverseRandomizer {
         }
 
         // 普朗克星：totalWrapped >= 10000，权重 50
-        if (atLeast(wrapped, 10000L) && RANDOM.nextInt(1000000) < 50) {
+        if (atLeast(wrapped, Math.max(0, Config.PLANCK_STAR_UNLOCK_THRESHOLD)) && RANDOM.nextInt(TOTAL_WEIGHT) < PLANCK_WEIGHT) {
             return createPlanckStar();
         }
 
@@ -104,7 +104,7 @@ public final class UniverseRandomizer {
         boolean blackHolesUnlocked = atLeast(wrapped, BLACKHOLE_UNLOCK_THRESHOLD);
         boolean darkMatterUnlocked = atLeast(wrapped, 3000L);
         boolean antimatterUnlocked = atLeast(wrapped, ANTIMATTER_UNLOCK_THRESHOLD);
-        boolean planckUnlocked = atLeast(wrapped, 10000L);
+        boolean planckUnlocked = atLeast(wrapped, Math.max(0, Config.PLANCK_STAR_UNLOCK_THRESHOLD));
 
         BigDecimal million = BigDecimal.valueOf(TOTAL_WEIGHT);
         BigDecimal remaining = BigDecimal.ONE;
@@ -136,8 +136,8 @@ public final class UniverseRandomizer {
                 .setScale(0, RoundingMode.CEILING)
                 .max(BigDecimal.ONE);
         long panels = panelsDecimal.min(BigDecimal.valueOf(Long.MAX_VALUE)).longValue();
-        long beams = Math.max(1L, (panels + Config.BEAM_TO_SOLAR_PANEL_RATIO - 1L)
-                / Config.BEAM_TO_SOLAR_PANEL_RATIO);
+        int beamRatio = Config.getBeamToSolarPanelRatio();
+        long beams = 1L + (panels - 1L) / beamRatio;
         return new AverageStructureCost(panels, beams);
     }
 
@@ -716,13 +716,5 @@ public final class UniverseRandomizer {
         return new StarData("PLANCK", "普朗克星", r, m, t, 0, true);
     }
 
-    /**
-     * 寰宇之心（totalWrapped >= 5,000,000,000，概率 1/1亿）
-     * 不产能量，产规则修改权。
-     * 注意：寰宇之心不再通过随机池生成，而是通过 CosmicHeart.tryActivate() 检查激活。
-     */
-    private static StarData createCosmicHeart() {
-        return new StarData("COSMIC_HEART", "寰宇之心", 0, 0, 0, 0, true);
-    }
 }
 

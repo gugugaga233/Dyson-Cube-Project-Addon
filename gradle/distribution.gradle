@@ -1,0 +1,39 @@
+import java.util.zip.ZipFile
+
+def fluxAddonJar = providers.gradleProperty('fluxAddonJar').map { file(it) }.orElse(providers.provider {
+    def siblingJars = fileTree('../FluxNetworks-Ultimate-Addon/build/libs') {
+        include 'FluxNetworks-Ultimate-Addon-1.21.1-*.jar'
+        exclude '*-sources.jar', '*-javadoc.jar'
+    }.files
+    if (siblingJars.size() > 1) {
+        throw new GradleException('Multiple Flux addon JARs found. Select one with -PfluxAddonJar=<path>.')
+    }
+    return siblingJars.find()
+})
+def standaloneJar = tasks.named('jar', Jar)
+
+tasks.register('bundleWithFlux', Zip) {
+    group = 'distribution'
+    description = 'Packages the Dyson addon and Flux Networks Ultimate Addon as separate mod jars.'
+    archiveBaseName = base.archivesName
+    archiveClassifier = 'with-flux'
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+
+    from(standaloneJar.flatMap { it.archiveFile })
+    from(fluxAddonJar.map { [it] }.orElse([]))
+    inputs.property('fluxAddonJar', fluxAddonJar.map { it.name }).optional(true)
+
+    doFirst {
+        def addon = fluxAddonJar.orNull
+        if (addon == null || !addon.isFile() || !addon.name.endsWith('.jar')) {
+            throw new GradleException('Build the sibling Flux Networks Ultimate Addon first or supply its JAR with -PfluxAddonJar=<path>.')
+        }
+        new ZipFile(addon).withCloseable { zip ->
+            if (zip.getEntry('META-INF/services/net.neoforged.neoforgespi.locating.IModFileReader') == null ||
+                zip.getEntry('META-INF/fluxnetworks-ultimate-addon/fluxnetworks-overlay.jar') == null
+            ) {
+                throw new GradleException("Expected the Flux Networks Ultimate Addon bootstrap jar: ${addon}")
+            }
+        }
+    }
+}
