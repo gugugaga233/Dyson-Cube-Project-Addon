@@ -1,6 +1,12 @@
 import java.util.zip.ZipFile
 
-def fluxAddonJar = providers.gradleProperty('fluxAddonJar').map { file(it) }.orElse(providers.provider {
+def fluxAddonJar = providers.gradleProperty('fluxAddonJar').map { path ->
+    def selected = file(path)
+    if (!selected.isFile() || !selected.canRead() || !selected.name.endsWith('.jar')) {
+        throw new GradleException("Expected a readable Flux addon JAR at ${selected}. Check -PfluxAddonJar.")
+    }
+    selected
+}.orElse(providers.provider {
     def sibling = file('../FluxNetworks-Ultimate-Addon')
     def versionFile = new File(sibling, 'gradle.properties')
     if (!versionFile.isFile()) {
@@ -35,9 +41,15 @@ tasks.register('jarWithFlux', Jar) {
         if (!fluxAddonJar.isPresent()) {
             throw new GradleException('Build the sibling Flux addon or supply its JAR with -PfluxAddonJar=<path>.')
         }
-        new java.util.zip.ZipFile(fluxAddonJar.get()).withCloseable { zip ->
+        new ZipFile(fluxAddonJar.get()).withCloseable { zip ->
             def reader = zip.getEntry('dev/yhh/fluxnetworksultimateaddon/bootstrap/FluxNetworksOverlayReader.class')
-            if (reader == null || !new String(zip.getInputStream(reader).readAllBytes(), 'ISO-8859-1')
+            def service = zip.getEntry('META-INF/services/net.neoforged.neoforgespi.locating.IModFileReader')
+            if (reader == null || service == null ||
+                    !zip.getInputStream(service).getText('UTF-8').readLines()*.trim().contains(
+                            'dev.yhh.fluxnetworksultimateaddon.bootstrap.FluxNetworksOverlayReader') ||
+                    zip.getEntry('META-INF/fluxnetworks-ultimate-addon/fluxnetworks-overlay.jar') == null ||
+                    zip.getEntry('META-INF/fluxnetworks-ultimate-addon/overlay.sha256') == null ||
+                    !new String(zip.getInputStream(reader).readAllBytes(), 'ISO-8859-1')
                     .contains('/META-INF/dyson-bundle/flux.jar')) {
                 throw new GradleException('jarWithFlux requires a Flux addon built with nested bundle support.')
             }

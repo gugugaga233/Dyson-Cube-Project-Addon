@@ -74,7 +74,8 @@ dependencies {
     // Flux Networks API from the updated local build. The integration is part
     // of the Dyson energy path and must compile against its AbsoluteInteger API.
     implementation files(dysonBase)
-    implementation files(fluxApi)
+    compileOnly files(fluxApi)
+    testImplementation files(fluxApi)
 
     // Optional at runtime. AE2-specific classes are only loaded when AE2 is present.
     compileOnly "maven.modrinth:ae2:19.2.17"

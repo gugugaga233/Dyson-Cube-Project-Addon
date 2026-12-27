@@ -3,6 +3,7 @@ runs {
         modSource sourceSets.main
     }
     client {}
+    gameTestServer {}
     server {
         argument '--nogui'
     }
@@ -16,6 +17,12 @@ runs {
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
     jvmArgs "-Dfile.encoding=UTF-8"
+    ['dyson.aelis.compatJar', 'dyson.mekanism.audit.jar', 'dcp.resourceAudit.modsDir'].each { key ->
+        def value = providers.systemProperty(key).orNull
+        if (value) {
+            systemProperty key, value
+        }
+    }
 }
 tasks.withType(JavaCompile).configureEach {
     options.encoding = "UTF-8"
