@@ -3,8 +3,9 @@ package com.gugugaga233.dysoncubeprojectaddon.integration.ae2;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.util.EnumSet;
+import java.util.Objects;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -15,9 +16,12 @@ import sonar.fluxnetworks.api.energy.BigNumber;
 class DysonAcceptanceFixtureTest {
     @Test
     void documentedGiveCommandsCarryWholeLargeItemAndFluidAmounts() throws Exception {
-        String guide = Files.readString(Path.of("AQS2_本轮反馈_简明实机验收.md"));
+        String guide;
+        try (var resource = Objects.requireNonNull(getClass().getResourceAsStream("/fixtures/dyson-storage-give.md"))) {
+            guide = new String(resource.readAllBytes(), StandardCharsets.UTF_8);
+        }
         BigNumber expected = BigNumber.scientific("1", "30");
-        int fixtures = 0;
+        var fixtures = EnumSet.noneOf(DysonStorageCellInventory.Kind.class);
         for (String line : guide.lines().toList()) {
             if (!line.startsWith("/give @s dysoncubeproject_addon:dyson_")) continue;
             assertTrue(line.length() <= 256, "The fixture must fit in the in-game chat input");
@@ -25,6 +29,7 @@ class DysonAcceptanceFixtureTest {
             var root = TagParser.parseTag(contents);
             DysonStorageCellInventory.Kind kind = root.getString("kind").equals("fluid")
                     ? DysonStorageCellInventory.Kind.FLUID : DysonStorageCellInventory.Kind.ITEM;
+            assertTrue(fixtures.add(kind), "Each example must cover a different cell kind");
             ItemStack sourceStack = new ItemStack(Items.STONE);
             sourceStack.set(DysonBatchTestSupport.CONTENTS, root);
             var source = new DysonStorageCellInventory(sourceStack, null, kind, true,
@@ -43,8 +48,7 @@ class DysonAcceptanceFixtureTest {
                     source, destination, id, expected)));
             assertTrue(source.exactEntries().isEmpty());
             assertEquals(0, expected.compareTo(destination.exactEntries().getFirst().amount()));
-            fixtures++;
         }
-        assertEquals(2, fixtures, "Both the item and fluid fixture commands must stay testable");
+        assertEquals(EnumSet.of(DysonStorageCellInventory.Kind.ITEM, DysonStorageCellInventory.Kind.FLUID), fixtures);
     }
 }

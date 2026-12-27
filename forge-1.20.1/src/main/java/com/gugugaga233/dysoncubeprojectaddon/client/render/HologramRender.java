@@ -1,27 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.mojang.blaze3d.shaders.Uniform
- *  com.mojang.blaze3d.vertex.PoseStack
- *  com.mojang.blaze3d.vertex.VertexConsumer
- *  net.minecraft.client.Minecraft
- *  net.minecraft.client.multiplayer.ClientLevel
- *  net.minecraft.client.player.LocalPlayer
- *  net.minecraft.client.renderer.MultiBufferSource
- *  net.minecraft.client.renderer.ShaderInstance
- *  net.minecraft.core.BlockPos
- *  net.minecraft.world.item.BlockItem
- *  net.minecraft.world.item.Item
- *  net.minecraft.world.item.ItemStack
- *  net.minecraft.world.level.LevelAccessor
- *  net.minecraft.world.phys.BlockHitResult
- *  net.minecraft.world.phys.Vec3
- *  net.minecraftforge.client.event.RenderHighlightEvent$Block
- *  org.joml.Matrix4f
- *  org.joml.Matrix4fc
- *  org.joml.Vector4f
- */
 package com.gugugaga233.dysoncubeprojectaddon.client.render;
 
 import com.gugugaga233.dysoncubeprojectaddon.block.DefaultMultiblockControllerBlock;

@@ -220,10 +220,15 @@ class DysonAelisReservationCompatTest {
             DysonStorageCellInventory huge = cell(stack(IRON, BigNumber.scientific("1", "100")),
                     DysonStorageCellInventory.Kind.ITEM);
             long before = huge.extract(key, Long.MAX_VALUE, Actionable.SIMULATE, SOURCE);
-            assertNull(acquire.invoke(ledger, Map.of(key, before), Map.of(key, 64L)));
+            assertEquals(Long.MAX_VALUE, before);
+            try (var reservation = (AutoCloseable) acquire.invoke(ledger, Map.of(key, before), Map.of(key, 64L))) {
+                assertNotNull(reservation);
+                assertNull(acquire.invoke(ledger, Map.of(key, before), Map.of(key, before)));
+            }
 
             long available = DysonAelisReservationCompat.availability(
                     () -> huge.extract(key, Long.MAX_VALUE, Actionable.SIMULATE, SOURCE));
+            assertEquals(MiningPortMEStorage.OPERATIONAL_WINDOW, available);
             AutoCloseable first = (AutoCloseable) acquire.invoke(
                     ledger, Map.of(key, available), Map.of(key, 64L));
             assertNotNull(first);

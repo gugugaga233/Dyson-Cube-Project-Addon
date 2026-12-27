@@ -1,30 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.hrznstudio.titanium.block.BasicTileBlock
- *  net.minecraft.core.BlockPos
- *  net.minecraft.world.item.ItemStack
- *  net.minecraft.world.item.context.BlockPlaceContext
- *  net.minecraft.world.level.BlockGetter
- *  net.minecraft.world.level.ItemLike
- *  net.minecraft.world.level.Level
- *  net.minecraft.world.level.LevelReader
- *  net.minecraft.world.level.block.Block
- *  net.minecraft.world.level.block.Blocks
- *  net.minecraft.world.level.block.entity.BlockEntity
- *  net.minecraft.world.level.block.entity.BlockEntityType
- *  net.minecraft.world.level.block.entity.BlockEntityType$BlockEntitySupplier
- *  net.minecraft.world.level.block.state.BlockBehaviour
- *  net.minecraft.world.level.block.state.BlockBehaviour$Properties
- *  net.minecraft.world.level.block.state.BlockState
- *  net.minecraft.world.phys.AABB
- *  net.minecraft.world.phys.shapes.BooleanOp
- *  net.minecraft.world.phys.shapes.CollisionContext
- *  net.minecraft.world.phys.shapes.Shapes
- *  net.minecraft.world.phys.shapes.VoxelShape
- *  org.jetbrains.annotations.Nullable
- */
 package com.gugugaga233.dysoncubeprojectaddon.block;
 
 import com.gugugaga233.dysoncubeprojectaddon.DCPContent;

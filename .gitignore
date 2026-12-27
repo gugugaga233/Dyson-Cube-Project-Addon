@@ -2,6 +2,7 @@
 .gradle/
 build/
 run/
+/runs/
 logs/
 crash-reports/
 saves/

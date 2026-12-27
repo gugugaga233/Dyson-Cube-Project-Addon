@@ -1,18 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.hrznstudio.titanium.client.screen.addon.BasicScreenAddon
- *  com.hrznstudio.titanium.client.screen.asset.IAssetProvider
- *  com.hrznstudio.titanium.util.AssetUtil
- *  net.minecraft.ChatFormatting
- *  net.minecraft.client.Minecraft
- *  net.minecraft.client.gui.Font
- *  net.minecraft.client.gui.GuiGraphics
- *  net.minecraft.client.gui.screens.Screen
- *  net.minecraft.network.chat.Component
- *  net.minecraft.network.chat.MutableComponent
- */
 package com.gugugaga233.dysoncubeprojectaddon.client.gui;
 
 import com.gugugaga233.dysoncubeprojectaddon.DCPContent;

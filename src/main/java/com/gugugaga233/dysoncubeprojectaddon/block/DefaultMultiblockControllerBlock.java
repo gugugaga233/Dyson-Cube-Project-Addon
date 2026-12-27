@@ -1,22 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.hrznstudio.titanium.block.RotatableBlock
- *  com.hrznstudio.titanium.block.tile.BasicTile
- *  com.hrznstudio.titanium.event.handler.EventManager
- *  net.minecraft.core.BlockPos
- *  net.minecraft.world.entity.LivingEntity
- *  net.minecraft.world.item.ItemStack
- *  net.minecraft.world.item.context.BlockPlaceContext
- *  net.minecraft.world.level.Level
- *  net.minecraft.world.level.LevelAccessor
- *  net.minecraft.world.level.block.state.BlockBehaviour$Properties
- *  net.minecraft.world.level.block.state.BlockState
- *  net.neoforged.bus.api.EventPriority
- *  net.neoforged.neoforge.event.level.BlockEvent$EntityPlaceEvent
- *  org.jetbrains.annotations.Nullable
- */
 package com.gugugaga233.dysoncubeprojectaddon.block;
 
 import com.gugugaga233.dysoncubeprojectaddon.multiblock.MultiblockStructure;

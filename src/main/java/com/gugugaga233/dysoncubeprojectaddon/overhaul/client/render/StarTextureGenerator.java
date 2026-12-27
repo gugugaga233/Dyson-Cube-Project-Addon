@@ -141,19 +141,6 @@ return switch (star.type()) {
         }
     }
 
-    /** 绘制椭圆 */
-    private static void fillEllipse(int[] pixels, int cx, int cy, int rx, int ry, int color) {
-        for (int y = 0; y < SIZE; y++) {
-            for (int x = 0; x < SIZE; x++) {
-                double dx = (x - cx) / (double) rx;
-                double dy = (y - cy) / (double) ry;
-                if (dx * dx + dy * dy <= 1.0) {
-                    pixels[y * SIZE + x] = color;
-                }
-            }
-        }
-    }
-
     /** 旋转坐标 */
     private static double[] rotate(double x, double y, double angleDeg) {
         double rad = Math.toRadians(angleDeg);

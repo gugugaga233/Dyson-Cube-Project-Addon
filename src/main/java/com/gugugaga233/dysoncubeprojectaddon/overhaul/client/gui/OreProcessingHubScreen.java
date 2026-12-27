@@ -949,10 +949,6 @@ public class OreProcessingHubScreen extends Screen {
                         (smeltingTab ? smeltItems : exportItems).size())));
     }
 
-    private ExportRule selectedRule() {
-        return exportRules.getOrDefault(selectedExportItem, new ExportRule(false, "0", "0"));
-    }
-
     private SmeltRule smeltRule(ResourceLocation id) {
         return smeltRules.getOrDefault(id, new SmeltRule("OFF", "", "0"));
     }

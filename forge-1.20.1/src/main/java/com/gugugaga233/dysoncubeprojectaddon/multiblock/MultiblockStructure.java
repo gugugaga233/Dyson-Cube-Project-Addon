@@ -1,12 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.core.BlockPos
- *  net.minecraft.world.level.LevelAccessor
- *  net.minecraft.world.phys.AABB
- *  net.minecraft.world.phys.shapes.VoxelShape
- */
 package com.gugugaga233.dysoncubeprojectaddon.multiblock;
 
 import net.minecraft.core.BlockPos;

@@ -1,15 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.mojang.blaze3d.vertex.DefaultVertexFormat
- *  com.mojang.blaze3d.vertex.VertexFormat
- *  com.mojang.blaze3d.vertex.VertexFormat$Mode
- *  net.minecraft.client.renderer.RenderStateShard
- *  net.minecraft.client.renderer.RenderStateShard$ShaderStateShard
- *  net.minecraft.client.renderer.RenderType
- *  net.minecraft.client.renderer.RenderType$CompositeState
- */
 package com.gugugaga233.dysoncubeprojectaddon.client;
 
 import com.gugugaga233.dysoncubeprojectaddon.client.DCPShaders;

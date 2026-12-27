@@ -1,16 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.hrznstudio.titanium.module.BlockWithTile
- *  com.hrznstudio.titanium.module.DeferredRegistryHelper
- *  com.hrznstudio.titanium.tab.TitaniumTab
- *  net.minecraft.core.registries.Registries
- *  net.minecraft.resources.ResourceLocation
- *  net.minecraft.sounds.SoundEvent
- *  net.minecraft.world.item.Item
- *  net.neoforged.neoforge.registries.DeferredHolder
- */
 package com.gugugaga233.dysoncubeprojectaddon;
 
 import com.gugugaga233.dysoncubeprojectaddon.item.CompressedItem;

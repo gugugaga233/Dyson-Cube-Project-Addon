@@ -1,0 +1,14 @@
+def useNeoForgeCdn = { repository ->
+    if (repository instanceof MavenArtifactRepository && repository.url.host == 'maven.neoforged.net') {
+        repository.url = repository.url.toString().replace('maven.neoforged.net', 'neoforged.forgecdn.net')
+    }
+}
+
+beforeSettings { settings ->
+    settings.pluginManagement.repositories.all(useNeoForgeCdn)
+}
+
+beforeProject { project ->
+    project.repositories.all(useNeoForgeCdn)
+    project.buildscript.repositories.all(useNeoForgeCdn)
+}

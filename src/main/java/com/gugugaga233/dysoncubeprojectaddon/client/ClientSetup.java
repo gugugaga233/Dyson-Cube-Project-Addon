@@ -1,31 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.hrznstudio.titanium.event.handler.EventManager
- *  com.mojang.blaze3d.vertex.DefaultVertexFormat
- *  com.mojang.math.Transformation
- *  net.minecraft.client.renderer.ShaderInstance
- *  net.minecraft.client.resources.model.BakedModel
- *  net.minecraft.client.resources.model.Material
- *  net.minecraft.client.resources.model.ModelBaker
- *  net.minecraft.client.resources.model.ModelBakery
- *  net.minecraft.client.resources.model.ModelBakery$ModelBakerImpl
- *  net.minecraft.client.resources.model.ModelResourceLocation
- *  net.minecraft.client.resources.model.ModelState
- *  net.minecraft.client.resources.model.UnbakedModel
- *  net.minecraft.network.chat.Component
- *  net.minecraft.resources.ResourceLocation
- *  net.minecraft.world.item.ItemStack
- *  net.minecraft.world.level.block.entity.BlockEntityType
- *  net.neoforged.neoforge.client.event.EntityRenderersEvent$RegisterRenderers
- *  net.neoforged.neoforge.client.event.ModelEvent$BakingCompleted
- *  net.neoforged.neoforge.client.event.RegisterShadersEvent
- *  net.neoforged.neoforge.client.event.RenderHighlightEvent$Block
- *  net.neoforged.neoforge.client.event.RenderLevelStageEvent
- *  net.neoforged.neoforge.client.model.SimpleModelState
- *  net.neoforged.neoforge.event.entity.player.ItemTooltipEvent
- */
 package com.gugugaga233.dysoncubeprojectaddon.client;
 
 import com.gugugaga233.dysoncubeprojectaddon.DCPAttachments;

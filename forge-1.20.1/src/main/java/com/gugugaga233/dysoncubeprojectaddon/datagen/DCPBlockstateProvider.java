@@ -1,16 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.core.registries.BuiltInRegistries
- *  net.minecraft.data.DataGenerator
- *  net.minecraft.resources.ResourceLocation
- *  net.minecraft.world.level.block.Block
- *  net.minecraftforge.client.model.generators.BlockStateProvider
- *  net.minecraftforge.client.model.generators.ModelFile
- *  net.minecraftforge.client.model.generators.ModelFile$UncheckedModelFile
- *  net.minecraftforge.common.data.ExistingFileHelper
- */
 package com.gugugaga233.dysoncubeprojectaddon.datagen;
 
 import com.gugugaga233.dysoncubeprojectaddon.DCPContent;

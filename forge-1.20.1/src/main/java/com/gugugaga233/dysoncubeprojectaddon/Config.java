@@ -73,6 +73,11 @@ public class Config {
     @ConfigVal.InRangeInt(min=1)
     public static int PRIMORDIAL_QI_UNLOCK_THRESHOLD = 500_000;
 
+    /**
+     * Resolves the one-solar-radius sail requirement from the current and legacy config keys.
+     *
+     * @return the new setting when it differs from its default, otherwise the legacy setting
+     */
     public static int getBaseSolarSailRequirement() {
         return BASE_SOLAR_SAIL_REQUIREMENT != DEFAULT_SOLAR_SAIL_REQUIREMENT
                 ? BASE_SOLAR_SAIL_REQUIREMENT
